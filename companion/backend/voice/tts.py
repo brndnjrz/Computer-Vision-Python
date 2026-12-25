@@ -10,8 +10,10 @@ Another engine only needs a class with `check()` and `synthesize()`.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import io
 import logging
+import threading
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +21,8 @@ from typing import Any, Literal, Protocol
 
 import numpy as np
 from pydantic import BaseModel
+
+from voice.visemes import VisemeProfile, load_or_calibrate, profile_path
 
 logger = logging.getLogger("companion.voice")
 
@@ -42,6 +46,8 @@ class Speech:
     wav: bytes
     sample_rate: int
     duration: float
+    # Her mouth shapes while saying it: one row per 1/50 s, weights 0-100 for aa, ih, ou, ee, oh.
+    visemes: list[list[int]] | None = None
 
 
 class SpeechEngine(Protocol):
@@ -113,6 +119,9 @@ class KokoroEngine:
         self.lang = lang
         self._kokoro: Any = None
         self._style: Any = None  # a voice name, or a blended style for a mix
+        self._visemes: VisemeProfile | None = None  # her mouth shapes, learned at warm-up
+        # Kokoro's text-to-phoneme step isn't safe to run twice at once (sentences and calibration).
+        self._model_lock = threading.Lock()
         self._load_error: str | None = None
         try:
             self._mix = parse_voice_mix(voice)
@@ -170,13 +179,25 @@ class KokoroEngine:
             return next(iter(self._mix))
         return sum(kokoro.get_voice_style(name) * weight for name, weight in self._mix.items())
 
-    def _speak(self, text: str) -> Speech:
+    def _samples(self, text: str) -> tuple[np.ndarray, int]:
         kokoro = self._load()
         try:
-            samples, sample_rate = kokoro.create(text, voice=self._style, speed=self.speed, lang=self.lang)
+            with self._model_lock:
+                samples, sample_rate = kokoro.create(text, voice=self._style, speed=self.speed, lang=self.lang)
         except Exception as exc:
             raise VoiceError(f"Couldn't speak that sentence: {exc}") from exc
-        return to_wav(samples, int(sample_rate))
+        return samples, int(sample_rate)
+
+    def _speak(self, text: str) -> Speech:
+        samples, sample_rate = self._samples(text)
+        speech = to_wav(samples, sample_rate)
+        if self._visemes is None:
+            return speech  # still learning her mouth shapes: the browser opens her mouth by loudness
+        try:
+            return dataclasses.replace(speech, visemes=self._visemes.track(samples, sample_rate))
+        except Exception as exc:  # lip-sync is a nicety; never lose the sentence over it
+            logger.warning("Couldn't work out mouth shapes: %s", exc)
+            return speech
 
     async def synthesize(self, text: str) -> Speech:
         status = self.check()
@@ -195,3 +216,14 @@ class KokoroEngine:
             logger.info("Voice ready (%s)", self.voice)
         except VoiceError as exc:
             logger.warning("Voice warm-up failed: %s", exc)
+            return
+        await self.learn_mouth_shapes()
+
+    async def learn_mouth_shapes(self) -> None:
+        """Learn which mouth shape goes with each vowel in this voice (saved, so only the first start waits)."""
+        path = profile_path(self.voices_path.parent, f"{self.voice}|{self.speed}")
+        try:
+            self._visemes = await asyncio.to_thread(load_or_calibrate, path, self._samples)
+            logger.info("Lip-sync ready")
+        except Exception as exc:
+            logger.warning("Couldn't learn her mouth shapes, so her mouth follows loudness only: %s", exc)

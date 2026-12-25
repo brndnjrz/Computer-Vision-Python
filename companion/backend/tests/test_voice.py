@@ -176,6 +176,22 @@ def test_each_sentence_gets_audio_in_order_and_done_comes_last() -> None:
     assert voice.spoken == ["Hi!", "How are you?"]
 
 
+def test_mouth_shapes_travel_with_the_audio() -> None:
+    from tests.test_chat import FakeBrain, chat_client
+
+    class ShapedVoice(FakeVoice):
+        async def synthesize(self, text: str) -> Speech:
+            speech = await super().synthesize(text)
+            return Speech(speech.wav, speech.sample_rate, speech.duration, visemes=[[80, 0, 0, 0, 0], [0, 0, 60, 0, 0]])
+
+    with chat_client(FakeBrain(chunks=["[Excited] Hi!"]), ShapedVoice()) as client:
+        with client.websocket_connect("/ws/chat") as ws:
+            ws.receive_json()
+            audio = [m for m in collect_reply(ws, "hello") if m["type"] == "audio"]
+    assert audio[0]["visemes"] == [[80, 0, 0, 0, 0], [0, 0, 60, 0, 0]]
+    assert audio[0]["viseme_fps"] == 50
+
+
 def test_a_voice_failure_keeps_the_text_coming() -> None:
     from tests.test_chat import FakeBrain, chat_client
 

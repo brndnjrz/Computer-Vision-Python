@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GestureName } from '../vision/types';
-import { attentionFromPalm, idlePose, mouthOpenness, targetPose } from './Animator';
+import { attentionFromPalm, idlePose, mouthGoal, mouthOpenness, speakingFaces, targetPose } from './Animator';
 import { AS_AUTHORED, ATTENTIVE_FACE, RESTING_FACE, SPOKEN_EMOTION, THINKING_FACE } from './liveliness';
 import { REACTIONS } from './reactions';
 
@@ -124,6 +124,24 @@ describe('listening', () => {
   it('listening wins over a sentence she was in the middle of', () => {
     const line = { emotion: 'Excited', t: 1, duration: 3 };
     expect(targetPose(2, null, CENTER, { listening: true, line }).expressions).toEqual({ Listening: 0.7 });
+  });
+});
+
+describe('mouthGoal', () => {
+  it('follows the vowel track from her voice when there is one', () => {
+    const shape = { aa: 0, ih: 0, ou: 0.6, ee: 0, oh: 0.1 };
+    expect(mouthGoal(shape, 0.2)).toEqual(shape);
+  });
+
+  it('opens with loudness alone before her vowels are known', () => {
+    expect(mouthGoal(null, 0.06)).toEqual({ aa: mouthOpenness(0.06), ih: 0, ou: 0, ee: 0, oh: 0 });
+  });
+});
+
+describe('speakingFaces', () => {
+  it('swaps emotions that move the mouth for their speaking copies', () => {
+    const working = new Set(['Excited', 'Excited__speaking', 'Amused']);
+    expect(speakingFaces({ Excited: 0.7, Amused: 0.2 }, working)).toEqual({ Excited__speaking: 0.7, Amused: 0.2 });
   });
 });
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { ConnectionState } from '../vision/types';
 import { type ChatState, chatReducer, INITIAL_CHAT } from './chatState';
+import type { MouthTrack } from '../voice/VoicePlayer';
 import type { ClientMessage, ServerMessage } from './types';
 
 const MIN_RETRY_MS = 1000;
@@ -13,8 +14,8 @@ export interface ChatHandlers {
   onThinking?: () => void;
   /** One finished sentence of her reply. */
   onSentence?: (index: number, text: string, emotion: string | null) => void;
-  /** Her voice for sentence `index` (base64 WAV). */
-  onAudio?: (index: number, wavBase64: string, duration: number) => void;
+  /** Her voice for sentence `index` (base64 WAV), with her mouth shapes for it if known. */
+  onAudio?: (index: number, wavBase64: string, duration: number, mouth: MouthTrack | null) => void;
   /** Her voice failed for the rest of this reply. */
   onVoiceError?: () => void;
   /** Her reply finished, or failed. */
@@ -29,7 +30,9 @@ export interface ChatSocket {
   /** Send a message. `speak` false keeps her quiet for this reply. */
   send: (text: string, speak?: boolean) => void;
   /** Send a push-to-talk recording. Her reply follows once she has heard it. */
-  sendRecording: (audioBase64: string, mime: string, speak?: boolean) => void;
+  sendRecording: (audioBase64: string, mime: string, speak?: boolean, handsFree?: boolean) => void;
+  /** You talked over her: stop her reply. `spoken` is how many of her sentences you heard. */
+  interrupt: (spoken: number | null) => void;
   recheck: () => void;
 }
 
@@ -76,9 +79,12 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
         dispatch({ kind: 'server', message });
         if (message.type === 'thinking') handlersRef.current.onThinking?.();
         if (message.type === 'sentence') handlersRef.current.onSentence?.(message.index, message.text, message.emotion);
-        if (message.type === 'audio') handlersRef.current.onAudio?.(message.index, message.wav_base64, message.duration);
+        if (message.type === 'audio') {
+          const mouth = message.visemes?.length ? { rows: message.visemes, fps: message.viseme_fps ?? 50 } : null;
+          handlersRef.current.onAudio?.(message.index, message.wav_base64, message.duration, mouth);
+        }
         if (message.type === 'voice_error') handlersRef.current.onVoiceError?.();
-        if (message.type === 'done' || message.type === 'error') handlersRef.current.onReplyEnd?.();
+        if (['done', 'error', 'interrupted', 'not_heard'].includes(message.type)) handlersRef.current.onReplyEnd?.();
       };
 
       socket.onclose = () => {
@@ -122,8 +128,8 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
     [post],
   );
   const sendRecording = useCallback(
-    (audioBase64: string, mime: string, speak = true) => {
-      if (post({ type: 'voice_message', audio_base64: audioBase64, mime, speak })) {
+    (audioBase64: string, mime: string, speak = true, handsFree = false) => {
+      if (post({ type: 'voice_message', audio_base64: audioBase64, mime, speak, hands_free: handsFree })) {
         dispatch({ kind: 'sentRecording' });
       } else {
         dispatch({ kind: 'server', message: { type: 'error', detail: NOT_SENT } });
@@ -131,9 +137,15 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
     },
     [post],
   );
+  const interrupt = useCallback(
+    (spoken: number | null) => {
+      post({ type: 'interrupt', spoken });
+    },
+    [post],
+  );
   const recheck = useCallback(() => {
     post({ type: 'check_status' });
   }, [post]);
 
-  return { connection, chat, send, sendRecording, recheck };
+  return { connection, chat, send, sendRecording, interrupt, recheck };
 }

@@ -48,20 +48,36 @@ function withEntry(state: ChatState, entry: NewEntry): ChatState {
   return { ...state, entries, nextId: state.nextId + 1 };
 }
 
+/** Where her reply that is still being written is (the latest one; your next message may follow it). */
+function pendingIndex(state: ChatState): number {
+  for (let i = state.entries.length - 1; i >= 0; i--) {
+    const entry = state.entries[i];
+    if (entry.role === 'companion') return entry.pending ? i : -1;
+  }
+  return -1;
+}
+
 /** Replaces her reply that is still being written, if there is one. */
 function updatePending(state: ChatState, update: (sentences: Sentence[]) => { sentences: Sentence[]; pending: boolean }): ChatState {
-  const last = state.entries[state.entries.length - 1];
-  if (last?.role !== 'companion' || !last.pending) return state;
-  const entries = [...state.entries.slice(0, -1), { ...last, ...update(last.sentences) }];
+  const index = pendingIndex(state);
+  if (index < 0) return state;
+  const entry = state.entries[index] as Extract<ChatEntry, { role: 'companion' }>;
+  const entries = state.entries.map((e, i) => (i === index ? { ...entry, ...update(entry.sentences) } : e));
   return { ...state, entries };
 }
 
 /** Drops her unfinished reply if nothing has arrived yet, otherwise marks it finished. */
 function closePending(state: ChatState): ChatState {
-  const last = state.entries[state.entries.length - 1];
-  if (last?.role !== 'companion' || !last.pending) return state;
-  if (last.sentences.length === 0) return { ...state, entries: state.entries.slice(0, -1) };
+  const index = pendingIndex(state);
+  if (index < 0) return state;
+  const entry = state.entries[index] as Extract<ChatEntry, { role: 'companion' }>;
+  if (entry.sentences.length === 0) return { ...state, entries: state.entries.filter((_, i) => i !== index) };
   return updatePending(state, (sentences) => ({ sentences, pending: false }));
+}
+
+/** Still waiting for the words of a recording you sent. */
+function hearingYou(state: ChatState): boolean {
+  return state.entries.some((e) => e.role === 'user' && e.transcribing === true);
 }
 
 /** Your recording's words, once they are known. Without words, its placeholder goes away. */
@@ -102,6 +118,15 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           };
         case 'heard':
           return settleRecording(state, message.text);
+        case 'not_heard': {
+          const settled = settleRecording(state, null);
+          return { ...settled, busy: hearingYou(settled) };
+        }
+        case 'interrupted': {
+          // You talked over her. What she wrote stays; your next message may already be on its way.
+          const closed = closePending(state);
+          return { ...closed, busy: hearingYou(closed) };
+        }
         case 'voice_error':
           return withEntry(state, { role: 'error', text: `Her voice stopped: ${message.detail}` });
         case 'thinking':

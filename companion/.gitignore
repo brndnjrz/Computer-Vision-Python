@@ -10,6 +10,8 @@ backend/models/*.part
 # Kokoro voice model files (fetch with backend/scripts/download_voice.py)
 backend/models/*.onnx
 backend/models/*.bin
+# Her mouth shapes, learned from her voice at startup
+backend/models/visemes-*.json
 # Whisper speech recognition model (fetch with backend/scripts/download_hearing.py)
 backend/models/whisper-*/
 

@@ -85,9 +85,17 @@ describe('useChatSocket', () => {
     act(() => result.current.sendRecording('UklGRg==', 'audio/webm', false));
 
     expect(live.sent).toEqual([
-      JSON.stringify({ type: 'voice_message', audio_base64: 'UklGRg==', mime: 'audio/webm', speak: false }),
+      JSON.stringify({ type: 'voice_message', audio_base64: 'UklGRg==', mime: 'audio/webm', speak: false, hands_free: false }),
     ]);
     expect(result.current.chat.busy).toBe(true);
+  });
+
+  it('tells the backend when you talk over her', () => {
+    const { result } = renderHook(() => useChatSocket({}, 'ws://test/ws/chat'));
+    const live = FakeSocket.instances[FakeSocket.instances.length - 1];
+    act(() => live.open());
+    act(() => result.current.interrupt(2));
+    expect(live.sent).toEqual([JSON.stringify({ type: 'interrupt', spoken: 2 })]);
   });
 
   it('says so when a message cannot be sent, instead of dropping it', () => {

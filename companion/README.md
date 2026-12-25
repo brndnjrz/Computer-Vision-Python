@@ -15,6 +15,10 @@ her replies, and her face follows the emotion of each sentence. Nothing leaves y
 **Phase 3c: push-to-talk.** Hold the mic button (or Space) and talk to her. A local
 Whisper model turns what you said into text, and she answers out loud.
 
+**Phase 3d (in progress): hands-free conversation.** Turn on Hands-free and just talk. She notices
+when you start and stop, you can talk over her to interrupt, and she keeps notes on the conversation
+so she remembers things from earlier.
+
 ## How it fits together
 
 ```
@@ -147,14 +151,33 @@ The first reply after starting Ollama is slower, because the model has to load i
 After that it stays loaded for 30 minutes.
 
 When her voice is set up, the **Voice** switch in the Chat panel is on. Each sentence then appears
-when she starts saying it, and her mouth opens with the loudness of her voice, with a small nod on
+when she starts saying it, her lips follow the sounds of her voice, and she gives a small nod on
 stressed words. Turn the switch off for text only. If the voice isn't installed the panel says what
 to run, and she replies in text.
+
+**Lip-sync:** her mouth forms the vowel she is saying (the model's five mouth shapes: `aa`, `ih`,
+`ou`, `ee`, `oh`) and closes on pauses and consonants. The backend reads the vowels from her voice:
+the first time it starts with a voice it has Kokoro say about 40 short words to learn how each vowel
+sounds in that voice (about 15 s, in the background, saved to `backend/models/visemes-*.json`).
+Until then her mouth just opens with loudness. While she talks, her emotion shows in her eyes, brows
+and smile, and the mouth is left to the lip-sync.
 
 **Talking to her:** hold the mic button next to Send, or hold Space when you're not typing in the
 message box. While you hold it she stops talking, looks at you with her Listening face and nods now
 and then. Let go and your words appear in the chat (after a moment of "Hearing you"), then she
 answers. The microphone is only open while you hold the button.
+
+**Hands-free:** turn on the **Hands-free** switch under the message box and just talk. The bar shows
+how loud the microphone hears you; it turns green when that counts as speech. She waits for about
+0.8 s of quiet before answering, so short pauses don't cut you off. To interrupt her, start talking
+while she speaks: she stops, listens, and remembers only the part of her reply you heard.
+Headphones work best. With laptop speakers she learns how much of her own voice the microphone
+picks up so it can't interrupt her, but then you may need to speak up (or lower the volume) to cut
+in. The microphone stays open while the switch is on.
+
+**Her memory:** the last 12 messages go to the model word for word. Older ones are folded into
+short notes (written by the model itself, between replies), so she remembers your name, plans and
+what you talked about for the whole conversation. The notes last until you reload the page.
 
 ## Viewing her
 

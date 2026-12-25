@@ -57,14 +57,17 @@ behind one small interface (`backend/chat/brain.py`), so swapping it is a settin
       recordings each get a clear message instead of a stray reply.
 - Done when: you hold the key, speak, let go, and she answers out loud.
 
-### Phase 3d: Hands-free conversation
-- Voice activity detection, so she notices when you start and stop talking.
-- Interrupting: if you talk while she speaks, she stops and listens.
-- Memory of the conversation so far, beyond the last few turns.
+### Phase 3d: Hands-free conversation (current)
+- [x] Voice activity detection, so she notices when you start and stop talking. It learns the room's
+      background noise, and how much of her own voice the microphone picks up.
+- [x] Interrupting: if you talk while she speaks, she stops and listens. Her history keeps only what
+      you heard, marked as cut off.
+- [x] Memory of the conversation so far, beyond the last few turns: older messages become notes.
 - Done when: a back-and-forth works without touching the keyboard.
+  (Code and tests are in; this still needs checking with a real microphone in the running app.)
 
 ### Phase 3e: Polish
-- Lip-sync that picks `aa` / `ih` / `ou` / `ee` / `oh` per sound.
+- [x] Lip-sync that picks `aa` / `ih` / `ou` / `ee` / `oh` per sound (learned from her voice at startup).
 - Nods timed to stressed words; latency tuning; try a 7-8B chat model.
 - Done when: a 5-minute conversation feels natural.
 

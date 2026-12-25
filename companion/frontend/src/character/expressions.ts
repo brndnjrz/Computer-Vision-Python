@@ -134,6 +134,50 @@ export function blendBlinkWithEmotions(vrm: VRM): string[] {
 }
 
 /** Names of expressions that actually move the face. */
+/** Her five mouth shapes, in the order the backend sends them. */
+export const VISEME_NAMES = ['aa', 'ih', 'ou', 'ee', 'oh'] as const;
+export type Viseme = (typeof VISEME_NAMES)[number];
+/** How far each mouth shape is formed right now, 0 to 1. */
+export type MouthShape = Record<Viseme, number>;
+export const CLOSED_MOUTH: MouthShape = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
+/** The version of an emotion used while she talks: the same face, but the mouth left to lip-sync. */
+export const SPEAKING_SUFFIX = '__speaking';
+
+/**
+ * Some emotions move the mouth themselves (this model's Excited holds it 30% open, Thinking purses
+ * it). While she talks that fights the lip-sync: the mouth can't close between words and is pulled
+ * toward the wrong shape. So for each such emotion, register a speaking copy without the mouth parts.
+ * Returns the emotions that got one.
+ */
+export function addSpeakingFaces(vrm: VRM): string[] {
+  const manager = vrm.expressionManager;
+  if (!manager) return [];
+  const key = (mesh: THREE.Object3D, index: number) => `${mesh.uuid}:${index}`;
+  const mouth = new Set<string>();
+  for (const name of VISEME_NAMES) {
+    for (const bind of manager.getExpression(name)?.binds ?? []) {
+      if (bind instanceof VRMExpressionMorphTargetBind) bind.primitives.forEach((p) => mouth.add(key(p, bind.index)));
+    }
+  }
+  const movesMouth = (bind: unknown) =>
+    bind instanceof VRMExpressionMorphTargetBind && bind.primitives.some((p) => mouth.has(key(p, bind.index)));
+
+  const added: string[] = [];
+  for (const expression of [...manager.expressions]) {
+    const name = expression.expressionName;
+    if (NOT_EMOTION.test(name) || name.endsWith(SPEAKING_SUFFIX) || !expression.binds.some(movesMouth)) continue;
+    const speaking = new VRMExpression(name + SPEAKING_SUFFIX);
+    speaking.isBinary = expression.isBinary;
+    speaking.overrideBlink = expression.overrideBlink;
+    speaking.overrideLookAt = expression.overrideLookAt;
+    speaking.overrideMouth = expression.overrideMouth;
+    for (const bind of expression.binds) if (!movesMouth(bind)) speaking.addBind(bind);
+    manager.registerExpression(speaking);
+    added.push(name);
+  }
+  return added;
+}
+
 export function workingExpressions(vrm: VRM): Set<string> {
   const names = new Set<string>();
   for (const expression of vrm.expressionManager?.expressions ?? []) {

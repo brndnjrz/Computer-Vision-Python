@@ -2,7 +2,14 @@ import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import * as THREE from 'three';
 
 import type { GestureName, Point2D } from '../vision/types';
-import { resolveExpressions, workingExpressions } from './expressions';
+import {
+  CLOSED_MOUTH,
+  type MouthShape,
+  resolveExpressions,
+  SPEAKING_SUFFIX,
+  VISEME_NAMES,
+  workingExpressions,
+} from './expressions';
 import { addRotations, dampFactor, type BonePose, type ExpressionPose, type PoseFrame, type Rotation, ZERO } from './pose';
 import {
   AS_AUTHORED,
@@ -49,6 +56,24 @@ const EMPHASIS_MIN_GAP_S = 0.7;
 /** How open her mouth should be for this voice loudness. */
 export function mouthOpenness(level: number): number {
   return Math.min(MOUTH_MAX, Math.max(0, (level - MOUTH_FLOOR) * MOUTH_GAIN));
+}
+
+/**
+ * The mouth shape to aim for: the vowel track from her voice when there is one, otherwise just
+ * opening with loudness ("aa"), which is all that's possible before the backend has learned her vowels.
+ */
+export function mouthGoal(shape: MouthShape | null, level: number): MouthShape {
+  return shape ?? { ...CLOSED_MOUTH, aa: mouthOpenness(level) };
+}
+
+/** While she talks, emotions that move the mouth are swapped for their speaking copies (see addSpeakingFaces). */
+export function speakingFaces(expressions: ExpressionPose, working: ReadonlySet<string>): ExpressionPose {
+  const out: ExpressionPose = {};
+  for (const [name, weight] of Object.entries(expressions)) {
+    const speaking = name + SPEAKING_SUFFIX;
+    out[working.has(speaking) ? speaking : name] = weight;
+  }
+  return out;
 }
 
 export interface Attention {
@@ -229,7 +254,8 @@ export class Animator {
   private lastListenNodAt = -Infinity;
   private readonly speech = new SpeechQueue();
   private voiceLevel: () => number = () => 0;
-  private mouth = 0;
+  private voiceShape: () => MouthShape | null = () => null;
+  private readonly mouth: MouthShape = { ...CLOSED_MOUTH };
   private loudnessAverage = 0;
   private lastEmphasisAt = -Infinity;
 
@@ -311,6 +337,11 @@ export class Animator {
     this.voiceLevel = source;
   }
 
+  /** Where to read her mouth shape (from her voice's vowel track) each frame, if there is one. */
+  setVoiceShape(source: () => MouthShape | null): void {
+    this.voiceShape = source;
+  }
+
   /** Stop the current reply, for example when the connection drops. */
   stopSpeaking(): void {
     this.setThinking(false);
@@ -350,16 +381,18 @@ export class Animator {
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;
-    const expressions = previewing
-      ? { [this.preview!.name]: 1 }
-      : resolveExpressions(target.expressions, this.working);
+    const resolved = previewing ? { [this.preview!.name]: 1 } : resolveExpressions(target.expressions, this.working);
+    const expressions = line && !previewing ? speakingFaces(resolved, this.working) : resolved;
     this.applyExpressions(expressions, dt, previewing);
   }
 
   private updateMouth(dt: number): void {
     const level = this.voiceLevel();
-    const goal = mouthOpenness(level);
-    this.mouth += (goal - this.mouth) * dampFactor(goal > this.mouth ? MOUTH_OPEN_SPEED : MOUTH_CLOSE_SPEED, dt);
+    const goal = mouthGoal(this.voiceShape(), level);
+    for (const name of VISEME_NAMES) {
+      const speed = goal[name] > this.mouth[name] ? MOUTH_OPEN_SPEED : MOUTH_CLOSE_SPEED;
+      this.mouth[name] += (goal[name] - this.mouth[name]) * dampFactor(speed, dt);
+    }
     if (
       level > EMPHASIS_LEVEL &&
       level > this.loudnessAverage * EMPHASIS_JUMP &&
@@ -426,10 +459,12 @@ export class Animator {
     // Blinking is applied directly (no smoothing) because it must be fast. It fades out on its own
     // while an emotion is showing, because blendBlinkWithEmotions (expressions.ts) sets that up at load.
     manager.setValue('blink', this.blinker.update(this.elapsed));
-    // Her voice opens her mouth on top of whatever the expression asks for (mouth shapes don't blend
+    // Her voice shapes her mouth on top of whatever the expression asks for (mouth shapes don't blend
     // with emotions the way blinks do, so the larger of the two wins).
-    if (this.mouth > 0.01 || this.expressions.has('aa')) {
-      manager.setValue('aa', Math.max(this.expressions.get('aa') ?? 0, this.mouth));
+    for (const name of VISEME_NAMES) {
+      if (this.mouth[name] > 0.005 || this.expressions.has(name)) {
+        manager.setValue(name, Math.max(this.expressions.get(name) ?? 0, this.mouth[name]));
+      }
     }
   }
 }
