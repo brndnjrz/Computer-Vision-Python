@@ -16,8 +16,17 @@ export interface VoiceStatus {
   detail: string | null;
 }
 
+export type HearingState = VoiceState;
+
+export interface HearingStatus {
+  state: HearingState;
+  model: string;
+  detail: string | null;
+}
+
 export type ServerMessage =
-  | { type: 'status'; status: BrainStatus; companion: string; voice: VoiceStatus }
+  | { type: 'status'; status: BrainStatus; companion: string; voice: VoiceStatus; hearing: HearingStatus }
+  | { type: 'heard'; text: string }
   | { type: 'thinking' }
   | { type: 'sentence'; index: number; text: string; emotion: string | null }
   | { type: 'audio'; index: number; duration: number; wav_base64: string }
@@ -25,6 +34,9 @@ export type ServerMessage =
   | { type: 'done'; text: string }
   | { type: 'error'; detail: string };
 
-export type ClientMessage = { type: 'user_message'; text: string; speak: boolean } | { type: 'check_status' };
+export type ClientMessage =
+  | { type: 'user_message'; text: string; speak: boolean }
+  | { type: 'voice_message'; audio_base64: string; mime: string; speak: boolean }
+  | { type: 'check_status' };
 
 export const MAX_MESSAGE_CHARS = 2000;

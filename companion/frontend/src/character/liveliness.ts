@@ -344,5 +344,7 @@ export const RESTING_FACE: ExpressionPose = { Amused: 0.12 };
 export const ATTENTIVE_FACE: ExpressionPose = { Listening: 0.4 };
 /** While her reply is being written. */
 export const THINKING_FACE: ExpressionPose = { Thinking: 0.6 };
+/** While you hold push-to-talk: openly attentive, more than when she just watches your hand. */
+export const LISTENING_FACE: ExpressionPose = { Listening: 0.7 };
 /** Strength of the emotion on each sentence she says. */
 export const SPOKEN_EMOTION = 0.7;

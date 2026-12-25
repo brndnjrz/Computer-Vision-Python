@@ -13,6 +13,7 @@ const ready: ChatAction = {
     status: { state: 'ready', model: 'llama3.2', detail: null },
     companion: 'Nova',
     voice: { state: 'ready', voice: 'af_heart', detail: null },
+    hearing: { state: 'ready', model: 'small.en', detail: null },
   },
 };
 
@@ -78,8 +79,38 @@ describe('chatReducer', () => {
         status: { state: 'ready', model: 'm', detail: null },
         companion: 'Aiko',
         voice: { state: 'disabled', voice: 'af_heart', detail: null },
+        hearing: { state: 'disabled', model: 'small.en', detail: null },
       },
     });
     expect(state.companion).toBe('Aiko');
+  });
+
+  it('shows a recording as "hearing you" until her words come back', () => {
+    const sent = run(ready, { kind: 'sentRecording' });
+    expect(sent.busy).toBe(true);
+    expect(sent.entries).toEqual([{ id: 1, role: 'user', text: '', transcribing: true }]);
+    const heard = run(
+      ready,
+      { kind: 'sentRecording' },
+      { kind: 'server', message: { type: 'heard', text: 'Hi Nova' } },
+      { kind: 'server', message: { type: 'thinking' } },
+    );
+    expect(heard.entries[0]).toEqual({ id: 1, role: 'user', text: 'Hi Nova' });
+    expect(heard.entries[1].role).toBe('companion');
+    expect(heard.busy).toBe(true);
+  });
+
+  it('drops the recording placeholder when nothing was heard', () => {
+    const state = run(
+      ready,
+      { kind: 'sentRecording' },
+      { kind: 'server', message: { type: 'error', detail: "I didn't catch any words in that." } },
+    );
+    expect(state.busy).toBe(false);
+    expect(state.entries).toEqual([{ id: 2, role: 'error', text: "I didn't catch any words in that." }]);
+  });
+
+  it('keeps the speech recognition status', () => {
+    expect(run(ready).hearing?.state).toBe('ready');
   });
 });

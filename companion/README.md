@@ -9,8 +9,11 @@ Wave and she waves back. Give a thumbs up and she smiles and nods. Her eyes and 
 **Phase 3a: text chat.** Type to her in the Chat panel. A local AI model (through Ollama) writes
 her replies, and her face follows the emotion of each sentence. Nothing leaves your Mac.
 
-**Phase 3b (in progress): her voice.** She says each sentence out loud with a local voice
+**Phase 3b: her voice.** She says each sentence out loud with a local voice
 (Kokoro), and her mouth moves with the sound.
+
+**Phase 3c: push-to-talk.** Hold the mic button (or Space) and talk to her. A local
+Whisper model turns what you said into text, and she answers out loud.
 
 ## How it fits together
 
@@ -28,11 +31,12 @@ Webcam -> backend (Python)                          -> frontend (browser)
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
   personality and emotion tags, `sentences.py` splits the streamed reply into tagged sentences.
   Replies stream to the browser over the WebSocket at `/ws/chat`.
-- **backend/voice/**: her voice. `tts.py` turns each sentence into a WAV with Kokoro, while the
+- **backend/voice/**: speech. `stt.py` turns your push-to-talk recording into text with
+  faster-whisper. `tts.py` turns each sentence of hers into a WAV with Kokoro, while the
   rest of the reply is still being written.
 - **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code, and
   `src/character/reactions.ts` is where each reaction's pose lives. `src/chat/` and
-  `src/components/ChatPanel.tsx` are the chat. `src/voice/` plays her voice in order and
+  `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, plays her voice in order and
   keeps each sentence's face in step with its audio.
 
 ## One-time setup
@@ -87,6 +91,18 @@ Settings: `TTS_VOICE` picks her voice. It is one of Kokoro's built-in voices (`a
 default is `af_nicole:50,af_bella:50`, half Nicole (soft) and half Bella (warm). `TTS_SPEED`
 (default `1.0`) sets her pace, and `TTS_ENABLED=false` turns her voice off.
 
+**Push-to-talk (Phase 3c):** `uv sync` also installs faster-whisper. Then download the speech
+recognition model (about 480 MB, from Hugging Face) into `backend/models/whisper-small.en/`:
+
+```bash
+uv run python scripts/download_hearing.py
+```
+
+`WHISPER_MODEL=base.en` picks a smaller, faster model (about 145 MB; run the download again with
+the same setting). It runs on Apple's GPU (MPS) when it can and falls back to the CPU;
+`WHISPER_DEVICE=cpu` forces the CPU. `STT_ENABLED=false` turns push-to-talk off. The browser asks for microphone
+access the first time you use it.
+
 ## Running it
 
 Use two terminals:
@@ -134,6 +150,11 @@ When her voice is set up, the **Voice** switch in the Chat panel is on. Each sen
 when she starts saying it, and her mouth opens with the loudness of her voice, with a small nod on
 stressed words. Turn the switch off for text only. If the voice isn't installed the panel says what
 to run, and she replies in text.
+
+**Talking to her:** hold the mic button next to Send, or hold Space when you're not typing in the
+message box. While you hold it she stops talking, looks at you with her Listening face and nods now
+and then. Let go and your words appear in the chat (after a moment of "Hearing you"), then she
+answers. The microphone is only open while you hold the button.
 
 ## Viewing her
 

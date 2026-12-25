@@ -10,7 +10,9 @@ import { ExpressionPanel } from './components/ExpressionPanel';
 import { GestureLegend } from './components/GestureLegend';
 import { VisionPanel } from './components/VisionPanel';
 import { theme } from './theme';
+import { MicRecorder, type Recording } from './voice/MicRecorder';
 import { ReplyVoice } from './voice/ReplyVoice';
+import { usePushToTalk } from './voice/usePushToTalk';
 import { VoicePlayer } from './voice/VoicePlayer';
 import type { GestureEvent, VisionUpdate } from './vision/types';
 import { useVisionSocket } from './vision/useVisionSocket';
@@ -63,7 +65,7 @@ export function App() {
     },
   });
   const voiceReady = chat.chat.voice?.state === 'ready';
-  const { send } = chat;
+  const { send, sendRecording } = chat;
   const handleSend = useCallback(
     (text: string) => {
       const speak = voiceOn && voiceReady;
@@ -74,6 +76,31 @@ export function App() {
     },
     [voiceOn, voiceReady, player, replyVoice, send],
   );
+
+  // Push-to-talk: hold to talk, let go to send. She stops talking and listens while you hold.
+  const recorder = useMemo(() => new MicRecorder(), []);
+  const canTalk =
+    chat.connection === 'open' &&
+    chat.chat.status?.state === 'ready' &&
+    chat.chat.hearing?.state === 'ready' &&
+    !chat.chat.busy;
+  const talk = usePushToTalk({
+    recorder,
+    enabled: canTalk,
+    onStart: () => {
+      player.unlock(); // pressing is a user gesture, so her reply's audio may play later
+      replyVoice.stop();
+      stageRef.current?.stopSpeaking();
+      stageRef.current?.setListening(true);
+    },
+    onRecording: (recording: Recording) => {
+      stageRef.current?.setListening(false);
+      const speak = voiceOn && voiceReady;
+      replyVoice.begin(speak);
+      sendRecording(recording.base64, recording.mime, speak);
+    },
+    onCancel: () => stageRef.current?.setListening(false),
+  });
 
   return (
     <ThemeProvider theme={theme}>
@@ -112,6 +139,9 @@ export function App() {
               onRecheck={chat.recheck}
               voiceOn={voiceOn}
               onVoiceChange={setVoiceOn}
+              talk={talk}
+              onTalkPress={talk.press}
+              onTalkRelease={talk.release}
             />
             <VisionPanel connection={vision.connection} latest={vision.latest} recentEvents={vision.recentEvents} />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />

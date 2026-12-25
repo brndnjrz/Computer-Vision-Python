@@ -107,6 +107,26 @@ describe('idlePose', () => {
   });
 });
 
+describe('listening', () => {
+  it('shows the Listening face and leans in while you talk', () => {
+    const pose = targetPose(2, null, CENTER, { listening: true, sinceListenNod: 10 });
+    expect(pose.expressions).toEqual({ Listening: 0.7 });
+    const idle = targetPose(2, null, CENTER);
+    expect(pose.bones.head![2]).toBeLessThan(idle.bones.head![2]); // head tilted
+  });
+
+  it('gives a small nod now and then', () => {
+    const still = targetPose(2, null, CENTER, { listening: true, sinceListenNod: 10 });
+    const nodding = targetPose(2, null, CENTER, { listening: true, sinceListenNod: 0.2 });
+    expect(nodding.bones.head![0]).toBeGreaterThan(still.bones.head![0] + 0.02);
+  });
+
+  it('listening wins over a sentence she was in the middle of', () => {
+    const line = { emotion: 'Excited', t: 1, duration: 3 };
+    expect(targetPose(2, null, CENTER, { listening: true, line }).expressions).toEqual({ Listening: 0.7 });
+  });
+});
+
 describe('mouthOpenness', () => {
   it('stays closed for near-silence, opens with loudness, and never gapes', () => {
     expect(mouthOpenness(0)).toBe(0);

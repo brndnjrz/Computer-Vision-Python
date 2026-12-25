@@ -7,9 +7,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from chat.brain import BrainStatus
+from voice.stt import HearingStatus
 from voice.tts import VoiceStatus
 
 MAX_MESSAGE_CHARS = 2000
+# About 4 MB of base64: far more than the 30 s a push-to-talk recording is allowed to last.
+MAX_RECORDING_BASE64 = 4_000_000
 
 
 # Browser -> backend
@@ -24,13 +27,22 @@ class UserMessage(BaseModel):
     speak: bool = True
 
 
+class VoiceMessage(BaseModel):
+    """You held push-to-talk: a short recording (webm/opus or mp4) to turn into a message."""
+
+    type: Literal["voice_message"] = "voice_message"
+    audio_base64: str = Field(min_length=1, max_length=MAX_RECORDING_BASE64)
+    mime: str = Field(default="audio/webm", max_length=100)
+    speak: bool = True
+
+
 class CheckStatus(BaseModel):
     """Ask again whether the model is ready, for example after starting Ollama."""
 
     type: Literal["check_status"] = "check_status"
 
 
-ClientMessage = Annotated[UserMessage | CheckStatus, Field(discriminator="type")]
+ClientMessage = Annotated[UserMessage | VoiceMessage | CheckStatus, Field(discriminator="type")]
 client_message = TypeAdapter(ClientMessage)
 
 
@@ -44,6 +56,14 @@ class ChatStatusMessage(BaseModel):
     status: BrainStatus
     companion: str
     voice: VoiceStatus
+    hearing: HearingStatus
+
+
+class HeardMessage(BaseModel):
+    """What she heard in your recording. It becomes your message, and her reply follows."""
+
+    type: Literal["heard"] = "heard"
+    text: str
 
 
 class ThinkingMessage(BaseModel):
@@ -89,6 +109,7 @@ class ErrorMessage(BaseModel):
 
 ServerMessage = (
     ChatStatusMessage
+    | HeardMessage
     | ThinkingMessage
     | SentenceMessage
     | AudioMessage

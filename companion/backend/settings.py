@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -11,6 +12,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_PATH = BACKEND_DIR / "models" / "gesture_recognizer.task"
 DEFAULT_VOICE_MODEL_PATH = BACKEND_DIR / "models" / "kokoro-v1.0.onnx"
 DEFAULT_VOICES_PATH = BACKEND_DIR / "models" / "voices-v1.0.bin"
+WHISPER_MODELS_DIR = BACKEND_DIR / "models"
 
 # Public MediaPipe model hosted by Google. Downloaded once by scripts/download_model.py.
 GESTURE_MODEL_URL = (
@@ -51,6 +53,18 @@ class Settings(BaseModel):
     tts_speed: float = 1.0
     voice_model_path: Path = DEFAULT_VOICE_MODEL_PATH
     voices_path: Path = DEFAULT_VOICES_PATH
+
+    # Your voice (Phase 3c): push-to-talk with faster-whisper. WHISPER_MODEL picks the model:
+    # small.en (default, about 480 MB) is accurate for conversation; base.en (about 145 MB) is faster.
+    stt_enabled: bool = True
+    whisper_model: str = "small.en"
+    whisper_model_dir: Path | None = None  # default: models/whisper-<model>
+    # auto: Apple's GPU (MPS) if it loads, otherwise the CPU. mps or cpu forces one.
+    whisper_device: Literal["auto", "mps", "cpu"] = "auto"
+
+    def whisper_path(self) -> Path:
+        """Where the Whisper model lives (scripts/download_hearing.py puts it there)."""
+        return self.whisper_model_dir or WHISPER_MODELS_DIR / f"whisper-{self.whisper_model}"
 
     @classmethod
     def from_env(cls) -> Settings:

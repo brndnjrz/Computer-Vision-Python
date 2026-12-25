@@ -5,10 +5,13 @@ import {
   Chip,
   CircularProgress,
   FormControlLabel,
+  IconButton,
   Paper,
   Stack,
+  SvgIcon,
   Switch,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -16,6 +19,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import type { ChatEntry, ChatState } from '../chat/chatState';
 import { MAX_MESSAGE_CHARS } from '../chat/types';
 import type { ConnectionState } from '../vision/types';
+import type { TalkState } from '../voice/usePushToTalk';
 
 interface ChatPanelProps {
   connection: ConnectionState;
@@ -24,6 +28,10 @@ interface ChatPanelProps {
   onRecheck: () => void;
   voiceOn: boolean;
   onVoiceChange: (on: boolean) => void;
+  /** Push-to-talk: whether you are talking now, and why the last try didn't send. */
+  talk: { state: TalkState; hint: string | null };
+  onTalkPress: () => void;
+  onTalkRelease: () => void;
 }
 
 interface ChipInfo {
@@ -47,13 +55,26 @@ function statusChip(connection: ConnectionState, chat: ChatState): ChipInfo {
 }
 
 /** Type to her; her replies appear sentence by sentence while her face follows along. */
-export function ChatPanel({ connection, chat, onSend, onRecheck, voiceOn, onVoiceChange }: ChatPanelProps) {
+export function ChatPanel({
+  connection,
+  chat,
+  onSend,
+  onRecheck,
+  voiceOn,
+  onVoiceChange,
+  talk,
+  onTalkPress,
+  onTalkRelease,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const chip = statusChip(connection, chat);
   const ready = connection === 'open' && chat.status?.state === 'ready';
   const canSend = ready && !chat.busy && draft.trim().length > 0;
   const voiceReady = chat.voice?.state === 'ready';
+  const hearingReady = chat.hearing?.state === 'ready';
+  const canTalk = ready && hearingReady && !chat.busy;
+  const talking = talk.state !== 'idle';
 
   useEffect(() => {
     const list = listRef.current;
@@ -104,6 +125,11 @@ export function ChatPanel({ connection, chat, onSend, onRecheck, voiceOn, onVoic
           She'll reply in text only. {chat.voice.detail}
         </Alert>
       )}
+      {ready && chat.hearing && !hearingReady && chat.hearing.state !== 'disabled' && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          Push-to-talk isn't set up, so type to her for now. {chat.hearing.detail}
+        </Alert>
+      )}
 
       <Box
         ref={listRef}
@@ -135,11 +161,60 @@ export function ChatPanel({ connection, chat, onSend, onRecheck, voiceOn, onVoic
           onKeyDown={handleKey}
           inputProps={{ 'aria-label': 'Message' }}
         />
+        {hearingReady && (
+          <Tooltip title={talking ? 'Let go to send' : 'Hold to talk (or hold Space)'}>
+            <span>
+              <IconButton
+                aria-label={talking ? 'Listening, let go to send' : 'Hold to talk'}
+                aria-pressed={talking}
+                color={talking ? 'error' : 'primary'}
+                disabled={!canTalk && !talking}
+                // Pointer capture keeps the release coming here even if the pointer slides off.
+                onPointerDown={(event) => {
+                  onTalkPress();
+                  try {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  } catch {
+                    // Without capture, sliding off the button still ends the press (onPointerCancel/blur).
+                  }
+                }}
+                onPointerUp={onTalkRelease}
+                onPointerCancel={onTalkRelease}
+                onContextMenu={(event) => event.preventDefault()} // a long press on touch screens
+                sx={{ border: 1, borderColor: talking ? 'error.main' : 'divider' }}
+              >
+                <MicIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         <Button type="submit" variant="contained" disabled={!canSend}>
           Send
         </Button>
       </Box>
+      {hearingReady && (
+        <Typography
+          variant="caption"
+          display="block"
+          mt={0.5}
+          color={talking ? 'error.main' : talk.hint ? 'warning.main' : 'text.secondary'}
+          role="status"
+        >
+          {talking
+            ? 'Listening. Let go to send.'
+            : (talk.hint ?? 'Hold the mic button, or hold Space when you are not typing, to talk.')}
+        </Typography>
+      )}
     </Paper>
+  );
+}
+
+/** The Material "mic" icon, drawn here to avoid adding an icon package for one icon. */
+function MicIcon() {
+  return (
+    <SvgIcon fontSize="small">
+      <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" />
+    </SvgIcon>
   );
 }
 
@@ -190,6 +265,7 @@ function ChatBubble({ entry, companion }: { entry: ChatEntry; companion: string 
   const mine = entry.role === 'user';
   const text = mine ? entry.text : entry.sentences.map((s) => s.text).join(' ');
   const thinking = !mine && entry.pending && entry.sentences.length === 0;
+  const transcribing = mine && entry.transcribing === true;
   return (
     <Box
       sx={{
@@ -206,7 +282,12 @@ function ChatBubble({ entry, companion }: { entry: ChatEntry; companion: string 
           {companion}
         </Typography>
       )}
-      {thinking ? (
+      {transcribing ? (
+        <Stack direction="row" spacing={1} alignItems="center" aria-label="Turning your recording into text">
+          <CircularProgress size={12} color="inherit" />
+          <Typography variant="body2">Hearing you</Typography>
+        </Stack>
+      ) : thinking ? (
         <Stack direction="row" spacing={1} alignItems="center" aria-label={`${companion} is thinking`}>
           <CircularProgress size={12} />
           <Typography variant="body2" color="text.secondary">

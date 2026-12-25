@@ -11,6 +11,7 @@ import {
   drift,
   Gaze,
   IDLE_ACTIONS,
+  LISTENING_FACE,
   type IdleActionName,
   IdleScheduler,
   pickVariation,
@@ -97,9 +98,19 @@ export interface PoseContext {
   line?: Line | null;
   /** Seconds since she last stressed a word while talking. */
   sinceEmphasis?: number;
+  /** You are talking to her (push-to-talk): eye contact, Listening face, a slight lean in. */
+  listening?: boolean;
+  /** Seconds since her last small "mm-hm" nod while listening. */
+  sinceListenNod?: number;
 }
 
 const THINKING_HEAD: Rotation = [-0.05, 0, 0.06];
+const LISTENING_HEAD: Rotation = [0.03, 0, -0.04]; // chin a touch down, head tilted: leaning in
+const LISTEN_NOD_SCALE = 0.8;
+const LISTEN_FIRST_NOD_S = 1.4; // people don't nod the instant someone starts talking
+const LISTEN_NOD_MIN_GAP_S = 2.2;
+const LISTEN_NOD_EXTRA_GAP_S = 2.8;
+const LISTENING_GAZE = { x: 0, y: 0 }; // straight at you
 const NOD_SIZE = 0.05;
 const NOD_S = 0.4;
 
@@ -161,7 +172,12 @@ export function targetPose(
     }
   }
 
-  if (!reacting && context.thinking) {
+  if (!reacting && context.listening) {
+    const ack = context.sinceListenNod === undefined ? 0 : nod(context.sinceListenNod) * LISTEN_NOD_SCALE;
+    const [x, y, z] = LISTENING_HEAD;
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [x + ack, y, z]) };
+    expressions = { ...LISTENING_FACE };
+  } else if (!reacting && context.thinking) {
     bones = { ...bones, head: addRotations(bones.head ?? ZERO, THINKING_HEAD) };
     expressions = { ...THINKING_FACE };
   } else if (!reacting && context.line) {
@@ -208,6 +224,9 @@ export class Animator {
   private readonly working: Set<string>;
   private preview: { name: string; until: number } | null = null;
   private thinking = false;
+  private listening = false;
+  private nextListenNodAt = Infinity;
+  private lastListenNodAt = -Infinity;
   private readonly speech = new SpeechQueue();
   private voiceLevel: () => number = () => 0;
   private mouth = 0;
@@ -260,6 +279,24 @@ export class Animator {
     this.blinker.request(this.elapsed);
   }
 
+  /** You started (true) or stopped (false) talking to her with push-to-talk. */
+  setListening(listening: boolean): void {
+    if (listening === this.listening) return;
+    this.listening = listening;
+    if (listening) {
+      // You talking over her ends what she was saying.
+      this.setThinking(false);
+      this.speech.clear();
+      this.idle.cancel();
+      this.gaze.setHold(LISTENING_GAZE);
+      this.nextListenNodAt = this.elapsed + LISTEN_FIRST_NOD_S + this.random() * LISTEN_NOD_EXTRA_GAP_S * 0.5;
+    } else {
+      this.gaze.setHold(null);
+      this.nextListenNodAt = Infinity;
+    }
+    this.blinker.request(this.elapsed);
+  }
+
   /**
    * Show one sentence of her reply. Sentences play one after another. With her voice, `duration`
    * is the length of its audio; without, she takes about as long as reading it.
@@ -296,7 +333,11 @@ export class Animator {
     const reacting = this.reaction !== null && this.isPlaying(this.reaction);
     const line = this.speech.update(this.elapsed);
     this.updateMouth(dt);
-    const busy = reacting || this.tracking || this.thinking || line !== null;
+    if (this.listening && this.elapsed >= this.nextListenNodAt) {
+      this.lastListenNodAt = this.elapsed;
+      this.nextListenNodAt = this.elapsed + LISTEN_NOD_MIN_GAP_S + this.random() * LISTEN_NOD_EXTRA_GAP_S;
+    }
+    const busy = reacting || this.tracking || this.thinking || this.listening || line !== null;
     const idleAction = this.idle.update(this.elapsed, busy);
     const target = targetPose(this.elapsed, this.reaction, gaze.head, {
       idleAction,
@@ -304,6 +345,8 @@ export class Animator {
       thinking: this.thinking,
       line,
       sinceEmphasis: this.elapsed - this.lastEmphasisAt,
+      listening: this.listening,
+      sinceListenNod: this.elapsed - this.lastListenNodAt,
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;
