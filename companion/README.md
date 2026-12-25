@@ -12,7 +12,7 @@ her replies, and her face follows the emotion of each sentence. Nothing leaves y
 **Phase 3b: her voice.** She says each sentence out loud with a local voice
 (Kokoro), and her mouth moves with the sound.
 
-**Phase 3c (in progress): push-to-talk.** Hold the mic button (or Space) and talk to her. A local
+**Phase 3c: push-to-talk.** Hold the mic button (or Space) and talk to her. A local
 Whisper model turns what you said into text, and she answers out loud.
 
 ## How it fits together
