@@ -1,0 +1,143 @@
+# Companion
+
+A 3D anime character who reacts to you through your webcam. This folder holds the app,
+built in phases (see [ROADMAP.md](ROADMAP.md)).
+
+**Phase 1 (current): gesture companion.** Show a hand sign to the camera and she reacts.
+Wave and she waves back. Give a thumbs up and she smiles and nods. Her eyes and head follow your hand.
+
+## How it fits together
+
+```
+Webcam -> backend (Python)                          -> frontend (browser)
+          OpenCV reads frames                          React + MUI panels
+          MediaPipe finds hands + gestures   --WS-->   three.js + three-vrm draws her
+          wave detection + smoothing                   reactions, blinking, eye contact
+```
+
+- **backend/**: FastAPI app. A background thread reads the camera, runs MediaPipe's Gesture
+  Recognizer, and turns its per-frame guesses into clean events (`wave`, `thumbs_up`, ...).
+  Results stream to the browser over the WebSocket at `/ws/vision`. A live camera preview
+  with landmarks drawn on it is at `/api/video`.
+- **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code, and
+  `src/character/reactions.ts` is where each reaction's pose lives.
+
+## One-time setup
+
+Everything comes from public registries (PyPI and npm). If your shell is set up to use a
+company package mirror, clear that first in the terminal you'll use for this project:
+
+```bash
+unset UV_INDEX_URL UV_DEFAULT_INDEX NPM_CONFIG_REGISTRY
+```
+
+**Tools:** Python 3.12, [uv](https://docs.astral.sh/uv/) (`brew install uv`), Node 18+.
+
+**Backend:**
+
+```bash
+cd companion/backend
+uv sync                                  # creates .venv and installs dependencies
+uv run python scripts/download_model.py  # downloads MediaPipe's gesture model (~8 MB)
+```
+
+**Frontend:**
+
+```bash
+cd companion/frontend
+npm install
+```
+
+**Character model:** save a `.vrm` file as `frontend/public/models/character.vrm`.
+VRoid Studio (free) lets you design your own. You can also pick a file in the app instead.
+
+## Running it
+
+Use two terminals:
+
+```bash
+# Terminal 1
+cd companion/backend
+uv run uvicorn main:app --reload --port 8000
+
+# Terminal 2
+cd companion/frontend
+npm run dev
+```
+
+Open http://localhost:5173.
+
+The first time the backend opens the camera, macOS asks whether your terminal app may use
+it. Allow it, then restart the backend.
+
+**Wrong camera?** Macs number cameras in no fixed order. If the preview shows the wrong one
+(or nothing), pick another by number:
+
+```bash
+CAMERA_INDEX=1 uv run uvicorn main:app --reload --port 8000
+```
+
+**Left and right swapped?** The backend swaps MediaPipe's hand labels by default, because they
+came out reversed on the mirrored webcam feed. If yours come out wrong, turn that off with
+`SWAP_HANDEDNESS=false`.
+
+Other settings (`FRAME_WIDTH`, `FRAME_HEIGHT`, `MAX_HANDS`, `JPEG_QUALITY`, `MODEL_PATH`)
+work the same way. See `backend/settings.py`.
+
+## Viewing her
+
+Use the **Face / Upper body / Full body** buttons at the bottom-left. The camera fits itself to your
+model's skeleton, so tall and short models both stay in frame. Drag to rotate, scroll to zoom,
+right-drag to pan. Click the selected framing button again to snap back. **Hide panel** gives her
+the whole window.
+
+## Gestures
+
+| Gesture | She... |
+|---|---|
+| Wave (open hand, side to side) | waves back |
+| Thumbs up | smiles and nods |
+| Thumbs down | looks sad |
+| Peace sign | does a peace sign and winks |
+| Fist | looks surprised |
+| Point up | looks up |
+| "I love you" sign (thumb, index and pinky up; middle and ring folded) | sways happily |
+| Open palm, held still | raises her hand for a high five |
+
+A gesture has to be held for about a third of a second to count, so brief flickers are
+ignored. The open palm needs a bit longer and must be still, so a wave doesn't trigger it.
+
+## Facial expressions
+
+The **Expressions** panel lists what your model can actually do. Click one to preview it.
+
+- **Working** (filled): moves the face.
+- **(auto)**: the model left this emotion empty, so the app connected it to a face shape with a
+  matching name (for example a shape called "Blink Happy" becomes `happy`).
+- **Empty in this model** (greyed out): the expression exists but is connected to nothing.
+- **Stand-ins**: when a reaction wants an expression the model lacks, a substitute is used
+  (an "O" mouth for `surprised`, for example) or it is skipped.
+
+Many converted models only have working mouth shapes and blinks. The real fix is in the model:
+
+1. **Edit it in Blender** with the free VRM Add-on for Blender. Sculpt or reuse shape keys
+   (smile, sad brows, angry brows, wide eyes), then connect them to the Joy / Sorrow / Angry / Fun /
+   Surprised expressions and re-export.
+2. **Or use UniVRM in Unity** to edit the BlendShape clips the same way.
+3. **Or make the character in VRoid Studio**, which exports a full set of working expressions.
+
+Phase 2 (mirror mode) will drive her face from yours, which also needs those expressions to exist.
+
+## Tests
+
+```bash
+cd companion/backend && uv run pytest
+cd companion/frontend && npm test && npm run typecheck
+```
+
+## Tuning the poses
+
+The reaction poses are hand-written numbers, and every model is a little different. If an
+arm goes through her body or a palm faces the wrong way, edit `frontend/src/character/reactions.ts`.
+`frontend/src/character/pose.ts` explains which way each axis turns. Vite reloads the page
+when you save.
