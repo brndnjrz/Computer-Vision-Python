@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import type { GestureName } from '../vision/types';
 import { attentionFromPalm, idlePose, targetPose } from './Animator';
+import { AS_AUTHORED, ATTENTIVE_FACE, RESTING_FACE, SPOKEN_EMOTION, THINKING_FACE } from './liveliness';
 import { REACTIONS } from './reactions';
 
 const CENTER = { x: 0, y: 0 };
 
 describe('targetPose', () => {
-  it('is the idle pose when no reaction is active', () => {
+  it('is the idle pose with her resting face when no reaction is active', () => {
     const pose = targetPose(1, null, CENTER);
     expect(pose.bones.rightUpperArm).toEqual(idlePose(1).bones.rightUpperArm);
-    expect(pose.expressions).toEqual({});
+    expect(pose.expressions).toEqual(RESTING_FACE);
+  });
+
+  it('shows the attentive face while she watches a hand', () => {
+    expect(targetPose(1, null, CENTER, { attentive: true }).expressions).toEqual(ATTENTIVE_FACE);
   });
 
   it('overlays the active reaction on top of idle', () => {
@@ -23,7 +28,64 @@ describe('targetPose', () => {
 
   it('returns to idle once the reaction has finished', () => {
     const pose = targetPose(10, { name: 'wave', startedAt: 1 }, CENTER);
-    expect(pose.expressions).toEqual({});
+    expect(pose.expressions).toEqual(RESTING_FACE);
+  });
+
+  it('drops the resting face during a reaction', () => {
+    const pose = targetPose(1.5, { name: 'thumbs_down', startedAt: 1 }, CENTER);
+    expect(pose.expressions.Amused).toBeUndefined();
+    expect(pose.expressions.sad).toBeGreaterThan(0);
+  });
+
+  it('moves the head before the body', () => {
+    // 0.05 s in: the head has its reaction pose, the arms are still idle.
+    const pose = targetPose(1.05, { name: 'wave', startedAt: 1, variation: AS_AUTHORED }, CENTER);
+    expect(pose.bones.head).toEqual(REACTIONS.wave.pose(0.05).bones.head);
+    expect(pose.bones.rightUpperArm).toEqual(idlePose(1.05).bones.rightUpperArm);
+    const later = targetPose(1.5, { name: 'wave', startedAt: 1, variation: AS_AUTHORED }, CENTER);
+    expect(later.bones.rightUpperArm).toEqual(REACTIONS.wave.pose(0.5 - 0.09).bones.rightUpperArm);
+  });
+
+  it('softens emotions but keeps mouth shapes when varied', () => {
+    const soft = { speed: 1, intensity: 0.5, amplitude: 1 };
+    const pose = targetPose(1.5, { name: 'wave', startedAt: 1, variation: soft }, CENTER);
+    const authored = REACTIONS.wave.pose(0.5).expressions;
+    expect(pose.expressions.happy).toBeCloseTo(authored.happy * 0.5);
+    expect(pose.expressions.aa).toBeCloseTo(authored.aa);
+  });
+
+  it('plays a faster take for a shorter time', () => {
+    const fast = { speed: 1.1, intensity: 1, amplitude: 1 };
+    const end = 1 + REACTIONS.wave.duration / 1.1;
+    expect(targetPose(end - 0.01, { name: 'wave', startedAt: 1, variation: fast }, CENTER).expressions.happy).toBeGreaterThan(0);
+    expect(targetPose(end + 0.01, { name: 'wave', startedAt: 1, variation: fast }, CENTER).expressions).toEqual(RESTING_FACE);
+  });
+
+  it('shows the Thinking face and tilts her head while her reply is written', () => {
+    const pose = targetPose(1, null, CENTER, { thinking: true, idleAction: { name: 'tiltLeft', t: 1.3 } });
+    expect(pose.expressions).toEqual(THINKING_FACE);
+    expect(pose.bones.head![2]).toBeGreaterThan(idlePose(1).bones.head![2]);
+  });
+
+  it('shows each sentence\'s emotion and nods as it starts', () => {
+    const start = targetPose(1, null, CENTER, { line: { emotion: 'Curious', t: 0.2, duration: 2 } });
+    expect(start.expressions).toEqual({ Curious: SPOKEN_EMOTION });
+    expect(start.bones.head![0]).toBeGreaterThan(idlePose(1).bones.head![0] + 0.03);
+    const later = targetPose(1, null, CENTER, { line: { emotion: 'Neutral', t: 1, duration: 2 } });
+    expect(later.expressions).toEqual(RESTING_FACE);
+  });
+
+  it('lets a gesture reaction interrupt her talking', () => {
+    const pose = targetPose(1.5, { name: 'wave', startedAt: 1 }, CENTER, { line: { emotion: 'Curious', t: 0.2, duration: 2 } });
+    expect(pose.expressions.Curious).toBeUndefined();
+    expect(pose.expressions.happy).toBeGreaterThan(0);
+  });
+
+  it('adds an idle action on top of the idle pose', () => {
+    const plain = targetPose(1, null, CENTER);
+    const tilted = targetPose(1, null, CENTER, { idleAction: { name: 'tiltLeft', t: 1.3 } });
+    expect(tilted.bones.head![2]).toBeGreaterThan(plain.bones.head![2] + 0.1);
+    expect(tilted.expressions.Curious).toBeGreaterThan(0);
   });
 
   it('turns the head toward the hand', () => {
@@ -31,6 +93,17 @@ describe('targetPose', () => {
     const left = targetPose(1, null, { x: -1, y: 0 });
     expect(right.bones.head![1]).toBeGreaterThan(0);
     expect(left.bones.head![1]).toBeLessThan(0);
+  });
+});
+
+describe('idlePose', () => {
+  it('never repeats exactly and stays small', () => {
+    const a = idlePose(3).bones.head!;
+    const b = idlePose(3 + (2 * Math.PI) / 1.6).bones.head!; // one old breathing cycle later
+    expect(a).not.toEqual(b);
+    for (let t = 0; t < 120; t += 0.37) {
+      for (const v of idlePose(t).bones.head!) expect(Math.abs(v)).toBeLessThan(0.07);
+    }
   });
 });
 

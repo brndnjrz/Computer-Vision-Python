@@ -2,8 +2,10 @@ import { Box, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
 import { useCallback, useRef, useState } from 'react';
 
 import type { CharacterStage } from './character/CharacterStage';
+import { useChatSocket } from './chat/useChatSocket';
 import type { ModelInfo } from './character/expressions';
 import { CharacterView } from './components/CharacterView';
+import { ChatPanel } from './components/ChatPanel';
 import { ExpressionPanel } from './components/ExpressionPanel';
 import { GestureLegend } from './components/GestureLegend';
 import { VisionPanel } from './components/VisionPanel';
@@ -30,6 +32,12 @@ export function App() {
   }, []);
 
   const vision = useVisionSocket({ onUpdate: handleUpdate, onEvent: handleEvent });
+  const chat = useChatSocket({
+    onThinking: () => stageRef.current?.setThinking(true),
+    onSentence: (text, emotion) => stageRef.current?.say(text, emotion),
+    // A finished reply keeps playing its queued sentences; only a failed one stops her thinking.
+    onReplyEnd: () => stageRef.current?.setThinking(false),
+  });
 
   return (
     <ThemeProvider theme={theme}>
@@ -61,6 +69,7 @@ export function App() {
             spacing={2}
             sx={{ width: SIDEBAR_WIDTH, flexShrink: 0, p: 2, overflowY: 'auto', borderLeft: 1, borderColor: 'divider' }}
           >
+            <ChatPanel connection={chat.connection} chat={chat.chat} onSend={chat.send} onRecheck={chat.recheck} />
             <VisionPanel connection={vision.connection} latest={vision.latest} recentEvents={vision.recentEvents} />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />
             <GestureLegend />

@@ -1,4 +1,4 @@
-"""FastAPI app: streams hand-tracking results to the browser.
+"""FastAPI app: streams hand-tracking results to the browser, and chats through a local model.
 
 Run from companion/backend:
     uv run uvicorn main:app --reload --port 8000
@@ -14,8 +14,12 @@ from typing import Protocol
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 
 from broadcaster import Broadcaster
+from chat.brain import BrainError, ChatBrain, OllamaBrain
+from chat.protocol import ChatStatusMessage, CheckStatus, ErrorMessage, ServerMessage, client_message
+from chat.session import ChatSession
 from protocol import HealthResponse, VisionStatus, VisionUpdate
 from settings import Settings
 from vision.service import VisionService
@@ -41,9 +45,18 @@ class VisionSource(Protocol):
 
 
 VisionFactory = Callable[[Settings, Callable[[VisionUpdate], None]], VisionSource]
+BrainFactory = Callable[[Settings], ChatBrain]
 
 
-def create_app(settings: Settings | None = None, vision_factory: VisionFactory = VisionService) -> FastAPI:
+def ollama_brain(settings: Settings) -> ChatBrain:
+    return OllamaBrain(settings.ollama_url, settings.ollama_model)
+
+
+def create_app(
+    settings: Settings | None = None,
+    vision_factory: VisionFactory = VisionService,
+    brain_factory: BrainFactory = ollama_brain,
+) -> FastAPI:
     app_settings = settings or Settings.from_env()
 
     @asynccontextmanager
@@ -52,6 +65,7 @@ def create_app(settings: Settings | None = None, vision_factory: VisionFactory =
         vision = vision_factory(app_settings, broadcaster.publish_threadsafe)
         app.state.broadcaster = broadcaster
         app.state.vision = vision
+        app.state.brain = brain_factory(app_settings)
         vision.start()
         try:
             yield
@@ -107,6 +121,47 @@ def create_app(settings: Settings | None = None, vision_factory: VisionFactory =
             logger.error("Unexpected error in vision_socket: %s", exc, exc_info=True)
         finally:
             broadcaster.unsubscribe(queue)
+
+    @app.websocket("/ws/chat")
+    async def chat_socket(websocket: WebSocket) -> None:
+        """One conversation per connection. Send {"type": "user_message", "text": ...}; her reply streams back."""
+        await websocket.accept()
+        brain: ChatBrain = websocket.app.state.brain
+        session = ChatSession(brain, app_settings.companion_name)
+
+        async def send(message: ServerMessage) -> None:
+            await websocket.send_text(message.model_dump_json())
+
+        async def send_status() -> None:
+            await send(ChatStatusMessage(status=await brain.check(), companion=app_settings.companion_name))
+
+        try:
+            await send_status()
+            while True:
+                raw = await websocket.receive_text()
+                try:
+                    incoming = client_message.validate_json(raw)
+                except ValidationError:
+                    await send(ErrorMessage(detail="That message couldn't be read. Messages must be 1-2000 characters."))
+                    continue
+                if isinstance(incoming, CheckStatus):
+                    await send_status()
+                    continue
+                try:
+                    async for message in session.reply(incoming.text):
+                        await send(message)
+                except BrainError as exc:
+                    logger.warning("Chat reply failed: %s", exc)
+                    await send(ErrorMessage(detail=str(exc)))
+                    await send_status()
+        except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            logger.error("Unexpected error in chat_socket: %s", exc, exc_info=True)
+            try:
+                await send(ErrorMessage(detail="Something went wrong on the server. Check the backend log."))
+            except Exception:  # the socket may already be gone
+                pass
 
     return app
 

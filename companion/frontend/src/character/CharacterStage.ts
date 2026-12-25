@@ -116,6 +116,18 @@ export class CharacterStage {
     this.animator?.setAttention(palm);
   }
 
+  setThinking(thinking: boolean): void {
+    this.animator?.setThinking(thinking);
+  }
+
+  say(text: string, emotion: string | null): void {
+    this.animator?.say(text, emotion);
+  }
+
+  stopSpeaking(): void {
+    this.animator?.stopSpeaking();
+  }
+
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);

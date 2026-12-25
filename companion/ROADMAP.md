@@ -12,6 +12,11 @@ She reacts to hand signs and follows your hand with her eyes.
 - [x] WebSocket stream + MJPEG camera preview
 - [x] VRM character with idle motion, blinking, eye contact and 8 reactions
 - [ ] Tune reaction poses against your own character model
+- [x] Liveliness pass (`frontend/src/character/liveliness.ts`): natural blinks (fast close, slower
+  open, irregular gaps, occasional double blinks, fewer while watching your hand), eye darts and
+  brief glances away, drifting idle motion, idle actions (head tilts, a sigh, a weight shift), a
+  resting smile, expressions that fade out slower than they come on, and reactions that vary a
+  little each time with the head leading the body
 
 ## Phase 2: Mirror mode
 
@@ -25,14 +30,41 @@ Your face and body drive hers.
 
 ## Phase 3: Voice
 
-You talk to her and she talks back.
+You talk to her and she talks back. Everything runs on your Mac: the chat model through
+[Ollama](https://ollama.com) (`llama3.2` to start), speech-to-text with faster-whisper and her
+voice with Kokoro. Nothing leaves the machine once the models are downloaded. The chat model sits
+behind one small interface (`backend/chat/brain.py`), so swapping it is a setting.
 
-- Speech-to-text (local Whisper-family model, or the browser's speech recognition).
-- AI chat model with a character personality written as a system prompt.
-- Text-to-speech for her voice.
-- Lip-sync: drive the `aa` / `ih` / `ou` / `ee` / `oh` mouth shapes from the audio.
-- Needs network calls to the chat model's API (and possibly cloud TTS). API keys go in
-  environment variables, never in code.
+### Phase 3a: Text chat with her brain (current)
+- [x] Backend talks to Ollama and streams the reply, split into sentences as they arrive.
+- [x] Personality in a system prompt; each sentence starts with an emotion tag such as `[Amused]`.
+      Missing or unknown tags fall back to a neutral face instead of breaking anything.
+- [x] Chat panel in the app. Her face changes sentence by sentence; while the model is writing she
+      glances up and to the side with the Thinking face.
+- Done when: you type a message and her first sentence appears within about a second, with a matching face.
+  (Code and tests are in; this still needs checking against the real `llama3.2` in the running app.)
+
+### Phase 3b: Her voice
+- Kokoro speaks each sentence as soon as it is complete, while the rest is still being written.
+- Simple lip-sync: her mouth (`aa`) opens with the loudness of the audio.
+- Speaking state: small nods and brow raises while she talks.
+- Done when: she says her replies out loud, her mouth moves, and speech starts within about 1.5 s.
+
+### Phase 3c: Your voice (push-to-talk)
+- Hold a key or button to talk. faster-whisper turns it into text, which goes into the same chat.
+- Listening state: eye contact, the Listening face, the occasional nod.
+- Done when: you hold the key, speak, let go, and she answers out loud.
+
+### Phase 3d: Hands-free conversation
+- Voice activity detection, so she notices when you start and stop talking.
+- Interrupting: if you talk while she speaks, she stops and listens.
+- Memory of the conversation so far, beyond the last few turns.
+- Done when: a back-and-forth works without touching the keyboard.
+
+### Phase 3e: Polish
+- Lip-sync that picks `aa` / `ih` / `ou` / `ee` / `oh` per sound.
+- Nods timed to stressed words; latency tuning; try a 7-8B chat model.
+- Done when: a 5-minute conversation feels natural.
 
 ## Phase 4: Mood awareness
 
