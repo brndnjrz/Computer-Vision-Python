@@ -43,18 +43,20 @@ behind one small interface (`backend/chat/brain.py`), so swapping it is a settin
       glances up and to the side with the Thinking face.
 - Done when: you type a message and her first sentence appears within about a second, with a matching face.
 
-### Phase 3b: Her voice (current)
+### Phase 3b: Her voice (done)
 - [x] Kokoro speaks each sentence as soon as it is complete, while the rest is still being written.
 - [x] Simple lip-sync: her mouth (`aa`) opens with the loudness of the audio.
 - [x] Speaking state: each sentence's face starts with its audio; small nods on stressed words.
 - [x] Voice switch in the Chat panel; text-only fallback when the voice isn't installed or fails.
 - Done when: she says her replies out loud, her mouth moves, and speech starts within about 1.5 s.
-  (Code and tests are in; this still needs checking with the real Kokoro model in the running app.)
 
-### Phase 3c: Your voice (push-to-talk)
-- Hold a key or button to talk. faster-whisper turns it into text, which goes into the same chat.
-- Listening state: eye contact, the Listening face, the occasional nod.
+### Phase 3c: Your voice (push-to-talk) (current)
+- [x] Hold the mic button or Space to talk. faster-whisper turns it into text, which goes into the same chat.
+- [x] Listening state: eye contact, the Listening face, a slight lean in, the occasional nod.
+- [x] Pressing while she is still talking stops her. Quick taps, blocked microphones and silent
+      recordings each get a clear message instead of a stray reply.
 - Done when: you hold the key, speak, let go, and she answers out loud.
+  (Code and tests are in; this still needs checking with the real Whisper model in the running app.)
 
 ### Phase 3d: Hands-free conversation
 - Voice activity detection, so she notices when you start and stop talking.

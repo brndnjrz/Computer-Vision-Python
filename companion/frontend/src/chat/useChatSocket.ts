@@ -28,6 +28,8 @@ export interface ChatSocket {
   chat: ChatState;
   /** Send a message. `speak` false keeps her quiet for this reply. */
   send: (text: string, speak?: boolean) => void;
+  /** Send a push-to-talk recording. Her reply follows once she has heard it. */
+  sendRecording: (audioBase64: string, mime: string, speak?: boolean) => void;
   recheck: () => void;
 }
 
@@ -119,9 +121,19 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
     },
     [post],
   );
+  const sendRecording = useCallback(
+    (audioBase64: string, mime: string, speak = true) => {
+      if (post({ type: 'voice_message', audio_base64: audioBase64, mime, speak })) {
+        dispatch({ kind: 'sentRecording' });
+      } else {
+        dispatch({ kind: 'server', message: { type: 'error', detail: NOT_SENT } });
+      }
+    },
+    [post],
+  );
   const recheck = useCallback(() => {
     post({ type: 'check_status' });
   }, [post]);
 
-  return { connection, chat, send, recheck };
+  return { connection, chat, send, sendRecording, recheck };
 }

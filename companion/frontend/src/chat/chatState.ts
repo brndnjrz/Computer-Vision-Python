@@ -1,4 +1,4 @@
-import type { BrainStatus, ServerMessage, VoiceStatus } from './types';
+import type { BrainStatus, HearingStatus, ServerMessage, VoiceStatus } from './types';
 
 export interface Sentence {
   text: string;
@@ -6,13 +6,15 @@ export interface Sentence {
 }
 
 export type ChatEntry =
-  | { id: number; role: 'user'; text: string }
+  /** `transcribing`: a push-to-talk recording whose words haven't come back yet. */
+  | { id: number; role: 'user'; text: string; transcribing?: boolean }
   | { id: number; role: 'companion'; sentences: Sentence[]; pending: boolean }
   | { id: number; role: 'error'; text: string };
 
 export interface ChatState {
   status: BrainStatus | null;
   voice: VoiceStatus | null;
+  hearing: HearingStatus | null;
   companion: string;
   entries: ChatEntry[];
   /** True from sending a message until her reply is finished (or fails). */
@@ -20,10 +22,19 @@ export interface ChatState {
   nextId: number;
 }
 
-export const INITIAL_CHAT: ChatState = { status: null, voice: null, companion: 'Nova', entries: [], busy: false, nextId: 1 };
+export const INITIAL_CHAT: ChatState = {
+  status: null,
+  voice: null,
+  hearing: null,
+  companion: 'Nova',
+  entries: [],
+  busy: false,
+  nextId: 1,
+};
 
 export type ChatAction =
   | { kind: 'sent'; text: string }
+  | { kind: 'sentRecording' }
   | { kind: 'server'; message: ServerMessage }
   | { kind: 'disconnected' };
 
@@ -53,21 +64,44 @@ function closePending(state: ChatState): ChatState {
   return updatePending(state, (sentences) => ({ sentences, pending: false }));
 }
 
+/** Your recording's words, once they are known. Without words, its placeholder goes away. */
+function settleRecording(state: ChatState, text: string | null): ChatState {
+  const isRecording = (e: ChatEntry) => e.role === 'user' && e.transcribing === true;
+  let index = state.entries.length - 1;
+  while (index >= 0 && !isRecording(state.entries[index])) index -= 1;
+  if (index < 0) return state;
+  const entries =
+    text === null
+      ? state.entries.filter((_, i) => i !== index)
+      : state.entries.map((e, i) => (i === index ? { id: e.id, role: 'user' as const, text } : e));
+  return { ...state, entries };
+}
+
 /** How the chat changes for each event. Pure, so it is easy to test. */
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.kind) {
     case 'sent':
       return { ...withEntry(state, { role: 'user', text: action.text }), busy: true };
+    case 'sentRecording':
+      return { ...withEntry(state, { role: 'user', text: '', transcribing: true }), busy: true };
     case 'disconnected': {
       if (!state.busy) return state;
-      const closed = { ...closePending(state), busy: false };
+      const closed = { ...settleRecording(closePending(state), null), busy: false };
       return withEntry(closed, { role: 'error', text: 'The connection dropped before she finished. Try again.' });
     }
     case 'server': {
       const message = action.message;
       switch (message.type) {
         case 'status':
-          return { ...state, status: message.status, companion: message.companion, voice: message.voice };
+          return {
+            ...state,
+            status: message.status,
+            companion: message.companion,
+            voice: message.voice,
+            hearing: message.hearing,
+          };
+        case 'heard':
+          return settleRecording(state, message.text);
         case 'voice_error':
           return withEntry(state, { role: 'error', text: `Her voice stopped: ${message.detail}` });
         case 'thinking':
@@ -80,7 +114,10 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         case 'done':
           return { ...updatePending(state, (sentences) => ({ sentences, pending: false })), busy: false };
         case 'error':
-          return { ...withEntry(closePending(state), { role: 'error', text: message.detail }), busy: false };
+          return {
+            ...withEntry(settleRecording(closePending(state), null), { role: 'error', text: message.detail }),
+            busy: false,
+          };
         default:
           return state;
       }

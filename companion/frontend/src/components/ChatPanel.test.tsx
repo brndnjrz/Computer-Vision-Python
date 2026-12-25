@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,12 +9,22 @@ const ready: ChatState = {
   ...INITIAL_CHAT,
   status: { state: 'ready', model: 'llama3.2', detail: null },
   voice: { state: 'ready', voice: 'af_heart', detail: null },
+  hearing: { state: 'ready', model: 'small.en', detail: null },
 };
 
-function renderPanel(chat: ChatState, connection: 'connecting' | 'open' | 'closed' = 'open', voiceOn = true) {
+const IDLE_TALK = { state: 'idle' as const, hint: null };
+
+function renderPanel(
+  chat: ChatState,
+  connection: 'connecting' | 'open' | 'closed' = 'open',
+  voiceOn = true,
+  talk: { state: 'idle' | 'starting' | 'recording'; hint: string | null } = IDLE_TALK,
+) {
   const onSend = vi.fn();
   const onRecheck = vi.fn();
   const onVoiceChange = vi.fn();
+  const onTalkPress = vi.fn();
+  const onTalkRelease = vi.fn();
   render(
     <ChatPanel
       connection={connection}
@@ -23,9 +33,12 @@ function renderPanel(chat: ChatState, connection: 'connecting' | 'open' | 'close
       onRecheck={onRecheck}
       voiceOn={voiceOn}
       onVoiceChange={onVoiceChange}
+      talk={talk}
+      onTalkPress={onTalkPress}
+      onTalkRelease={onTalkRelease}
     />,
   );
-  return { onSend, onRecheck, onVoiceChange };
+  return { onSend, onRecheck, onVoiceChange, onTalkPress, onTalkRelease };
 }
 
 describe('ChatPanel', () => {
@@ -105,5 +118,45 @@ describe('ChatPanel', () => {
     renderPanel(INITIAL_CHAT, 'closed');
     expect(screen.getByText('Disconnected')).toBeInTheDocument();
     expect(screen.getByText(/uv run uvicorn main:app/)).toBeInTheDocument();
+  });
+
+  it('talks while you hold the mic button and sends when you let go', () => {
+    const { onTalkPress, onTalkRelease } = renderPanel(ready);
+    const mic = screen.getByRole('button', { name: 'Hold to talk' });
+    fireEvent.pointerDown(mic, { pointerId: 1 });
+    expect(onTalkPress).toHaveBeenCalledTimes(1);
+    expect(onTalkRelease).not.toHaveBeenCalled();
+    fireEvent.pointerUp(mic, { pointerId: 1 });
+    expect(onTalkRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows that she is listening while you talk', () => {
+    renderPanel(ready, 'open', true, { state: 'recording', hint: null });
+    expect(screen.getByRole('button', { name: 'Listening, let go to send' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Listening. Let go to send.')).toBeInTheDocument();
+  });
+
+  it('explains why the last recording was not sent', () => {
+    renderPanel(ready, 'open', true, { state: 'idle', hint: 'Hold the button the whole time you talk.' });
+    expect(screen.getByText('Hold the button the whole time you talk.')).toBeInTheDocument();
+  });
+
+  it('can not talk while she is replying', () => {
+    renderPanel({ ...ready, busy: true });
+    expect(screen.getByRole('button', { name: 'Hold to talk' })).toBeDisabled();
+  });
+
+  it('says what to run when push-to-talk is not set up', () => {
+    renderPanel({
+      ...ready,
+      hearing: { state: 'model_missing', model: 'small.en', detail: 'Run download_hearing.py.' },
+    });
+    expect(screen.queryByRole('button', { name: 'Hold to talk' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Push-to-talk isn't set up/)).toHaveTextContent('Run download_hearing.py.');
+  });
+
+  it('shows your recording as "hearing you" until the words come back', () => {
+    renderPanel({ ...ready, busy: true, entries: [{ id: 1, role: 'user', text: '', transcribing: true }] });
+    expect(screen.getByLabelText('Turning your recording into text')).toBeInTheDocument();
   });
 });

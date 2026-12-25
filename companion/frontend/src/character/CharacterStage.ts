@@ -122,6 +122,10 @@ export class CharacterStage {
     this.animator?.setThinking(thinking);
   }
 
+  setListening(listening: boolean): void {
+    this.animator?.setListening(listening);
+  }
+
   say(text: string, emotion: string | null, duration?: number): void {
     this.animator?.say(text, emotion, duration);
   }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -25,12 +26,16 @@ from chat.protocol import (
     CheckStatus,
     DoneMessage,
     ErrorMessage,
+    HeardMessage,
+    MAX_MESSAGE_CHARS,
     SentenceMessage,
     ServerMessage,
     VoiceErrorMessage,
+    VoiceMessage,
     client_message,
 )
 from chat.session import ChatSession
+from voice.stt import DisabledHearing, HearingError, Transcriber, WhisperEngine
 from voice.tts import DisabledVoice, KokoroEngine, SpeechEngine, VoiceError
 from protocol import HealthResponse, VisionStatus, VisionUpdate
 from settings import Settings
@@ -59,6 +64,9 @@ class VisionSource(Protocol):
 VisionFactory = Callable[[Settings, Callable[[VisionUpdate], None]], VisionSource]
 BrainFactory = Callable[[Settings], ChatBrain]
 VoiceFactory = Callable[[Settings], SpeechEngine]
+HearingFactory = Callable[[Settings], Transcriber]
+
+NOT_HEARD = "I didn't catch any words in that. Hold the button (or Space) while you talk, then let go."
 
 
 def ollama_brain(settings: Settings) -> ChatBrain:
@@ -71,11 +79,18 @@ def kokoro_voice(settings: Settings) -> SpeechEngine:
     return KokoroEngine(settings.voice_model_path, settings.voices_path, settings.tts_voice, settings.tts_speed)
 
 
+def whisper_hearing(settings: Settings) -> Transcriber:
+    if not settings.stt_enabled:
+        return DisabledHearing(settings.whisper_model)
+    return WhisperEngine(settings.whisper_path(), settings.whisper_model, device=settings.whisper_device)
+
+
 def create_app(
     settings: Settings | None = None,
     vision_factory: VisionFactory = VisionService,
     brain_factory: BrainFactory = ollama_brain,
     voice_factory: VoiceFactory = kokoro_voice,
+    hearing_factory: HearingFactory = whisper_hearing,
 ) -> FastAPI:
     app_settings = settings or Settings.from_env()
 
@@ -87,16 +102,17 @@ def create_app(
         app.state.vision = vision
         app.state.brain = brain_factory(app_settings)
         app.state.voice = voice_factory(app_settings)
-        # Load the voice model in the background, so startup stays quick and her first sentence doesn't wait.
-        warm_up = getattr(app.state.voice, "warm_up", None)
-        warming = asyncio.create_task(warm_up()) if warm_up else None
+        app.state.hearing = hearing_factory(app_settings)
+        # Load the speech models in the background, so startup stays quick and the first use doesn't wait.
+        warm_ups = [getattr(engine, "warm_up", None) for engine in (app.state.voice, app.state.hearing)]
+        warming = [asyncio.create_task(warm_up()) for warm_up in warm_ups if warm_up]
         vision.start()
         try:
             yield
         finally:
             vision.stop()
-            if warming:
-                warming.cancel()
+            for task in warming:
+                task.cancel()
 
     app = FastAPI(title="Anime Companion - Vision Backend", lifespan=lifespan)
 
@@ -150,10 +166,12 @@ def create_app(
 
     @app.websocket("/ws/chat")
     async def chat_socket(websocket: WebSocket) -> None:
-        """One conversation per connection. Send {"type": "user_message", "text": ...}; her reply streams back."""
+        """One conversation per connection. Send a user_message (text) or voice_message (a recording);
+        her reply streams back."""
         await websocket.accept()
         brain: ChatBrain = websocket.app.state.brain
         voice: SpeechEngine = websocket.app.state.voice
+        hearing: Transcriber = websocket.app.state.hearing
         session = ChatSession(brain, app_settings.companion_name)
         # Text and audio are sent from two tasks; one message must go out whole before the next.
         send_lock = asyncio.Lock()
@@ -165,7 +183,10 @@ def create_app(
         async def send_status() -> None:
             await send(
                 ChatStatusMessage(
-                    status=await brain.check(), companion=app_settings.companion_name, voice=voice.check()
+                    status=await brain.check(),
+                    companion=app_settings.companion_name,
+                    voice=voice.check(),
+                    hearing=hearing.check(),
                 )
             )
 
@@ -190,6 +211,55 @@ def create_app(
                     )
                 )
 
+        async def respond(text: str, speak_reply: bool) -> None:
+            """Her reply to one message: text sentence by sentence, with her voice alongside."""
+            speaking = speak_reply and voice.check().state == "ready"
+            sentences: asyncio.Queue[SentenceMessage | None] = asyncio.Queue()
+            speaker = asyncio.create_task(speak(sentences)) if speaking else None
+            done: DoneMessage | None = None
+            failure: BrainError | None = None
+            try:
+                async for message in session.reply(text):
+                    if isinstance(message, DoneMessage):
+                        done = message  # held back until her voice has caught up
+                        continue
+                    await send(message)
+                    if speaker and isinstance(message, SentenceMessage):
+                        sentences.put_nowait(message)
+            except BrainError as exc:
+                logger.warning("Chat reply failed: %s", exc)
+                failure = exc
+            finally:
+                if speaker:
+                    sentences.put_nowait(None)
+                    await speaker
+            if failure:
+                await send(ErrorMessage(detail=str(failure)))
+                await send_status()
+            elif done:
+                await send(done)
+
+        async def listen(recording: VoiceMessage) -> str | None:
+            """Your words from a push-to-talk recording, or None (after telling you why) if there are none."""
+            try:
+                audio = base64.b64decode(recording.audio_base64, validate=True)
+            except (binascii.Error, ValueError):
+                await send(ErrorMessage(detail="That recording couldn't be read. Try again."))
+                return None
+            try:
+                text = (await hearing.transcribe(audio)).strip()
+            except HearingError as exc:
+                logger.warning("Transcription failed: %s", exc)
+                await send(ErrorMessage(detail=str(exc)))
+                await send_status()
+                return None
+            if not text:
+                await send(ErrorMessage(detail=NOT_HEARD))
+                return None
+            text = text[:MAX_MESSAGE_CHARS]
+            await send(HeardMessage(text=text))
+            return text
+
         try:
             await send_status()
             while True:
@@ -197,36 +267,23 @@ def create_app(
                 try:
                     incoming = client_message.validate_json(raw)
                 except ValidationError:
-                    await send(ErrorMessage(detail="That message couldn't be read. Messages must be 1-2000 characters."))
+                    await send(
+                        ErrorMessage(
+                            detail="That message couldn't be read. Messages must be 1-2000 characters, "
+                            "and recordings under 30 seconds."
+                        )
+                    )
                     continue
                 if isinstance(incoming, CheckStatus):
                     await send_status()
                     continue
-                speaking = incoming.speak and voice.check().state == "ready"
-                sentences: asyncio.Queue[SentenceMessage | None] = asyncio.Queue()
-                speaker = asyncio.create_task(speak(sentences)) if speaking else None
-                done: DoneMessage | None = None
-                failure: BrainError | None = None
-                try:
-                    async for message in session.reply(incoming.text):
-                        if isinstance(message, DoneMessage):
-                            done = message  # held back until her voice has caught up
-                            continue
-                        await send(message)
-                        if speaker and isinstance(message, SentenceMessage):
-                            sentences.put_nowait(message)
-                except BrainError as exc:
-                    logger.warning("Chat reply failed: %s", exc)
-                    failure = exc
-                finally:
-                    if speaker:
-                        sentences.put_nowait(None)
-                        await speaker
-                if failure:
-                    await send(ErrorMessage(detail=str(failure)))
-                    await send_status()
-                elif done:
-                    await send(done)
+                if isinstance(incoming, VoiceMessage):
+                    text = await listen(incoming)
+                    if text is None:
+                        continue
+                else:
+                    text = incoming.text
+                await respond(text, incoming.speak)
         except WebSocketDisconnect:
             pass
         except Exception as exc:

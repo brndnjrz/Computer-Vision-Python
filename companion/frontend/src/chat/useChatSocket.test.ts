@@ -43,6 +43,7 @@ const READY = {
   status: { state: 'ready', model: 'llama3.2', detail: null },
   companion: 'Nova',
   voice: { state: 'ready', voice: 'af_heart', detail: null },
+  hearing: { state: 'ready', model: 'small.en', detail: null },
 };
 const realWebSocket = globalThis.WebSocket;
 
@@ -71,6 +72,22 @@ describe('useChatSocket', () => {
 
     expect(live.sent).toEqual([JSON.stringify({ type: 'user_message', text: 'hello', speak: true })]);
     expect(result.current.chat.entries).toEqual([{ id: 1, role: 'user', text: 'hello' }]);
+  });
+
+  it('sends a push-to-talk recording', () => {
+    const { result } = renderHook(() => useChatSocket({}, 'ws://test/ws/chat'));
+    const live = FakeSocket.instances[FakeSocket.instances.length - 1];
+    act(() => {
+      live.open();
+      live.receive(READY);
+    });
+
+    act(() => result.current.sendRecording('UklGRg==', 'audio/webm', false));
+
+    expect(live.sent).toEqual([
+      JSON.stringify({ type: 'voice_message', audio_base64: 'UklGRg==', mime: 'audio/webm', speak: false }),
+    ]);
+    expect(result.current.chat.busy).toBe(true);
   });
 
   it('says so when a message cannot be sent, instead of dropping it', () => {
