@@ -1,0 +1,538 @@
+{
+  "source": "character.vrm",
+  "blender": "5.3.1",
+  "objects": [
+    {
+      "name": "Armature",
+      "type": "ARMATURE",
+      "parent": null
+    },
+    {
+      "name": "secondary",
+      "type": "EMPTY",
+      "parent": "Armature"
+    },
+    {
+      "name": "vrm-mesh",
+      "type": "MESH",
+      "parent": "Armature"
+    },
+    {
+      "name": "vrm-mesh_WithoutBlendShape",
+      "type": "MESH",
+      "parent": "Armature"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "vrm-mesh",
+      "data": "vrm-mesh.baked",
+      "vertices": 1625,
+      "faces": 2316,
+      "dimensions_m": [
+        0.179,
+        0.088,
+        0.158
+      ],
+      "uv_layers": [
+        "UVMap"
+      ],
+      "faces_per_material": {
+        "Face 3": 2314,
+        "GenshinHair 9": 2
+      },
+      "uv_bounds_per_material": {
+        "Face 3": [
+          0.026,
+          0.001,
+          0.978,
+          0.987
+        ],
+        "GenshinHair 9": [
+          0.877,
+          0.208,
+          0.886,
+          0.219
+        ]
+      },
+      "modifiers": [
+        "ARMATURE:Armature"
+      ],
+      "vertex_groups": 104,
+      "weighted_vertices_on_secondary_bones": {
+        "+EyeBone_R_A01": 4,
+        "Head": 1621,
+        "RightEye": 4
+      },
+      "shape_keys": [
+        {
+          "name": "Basis",
+          "vertices_moved": 0
+        },
+        {
+          "name": "Blink Happy",
+          "vertices_moved": 923
+        },
+        {
+          "name": "vrc.blink_left",
+          "vertices_moved": 923
+        },
+        {
+          "name": "vrc.blink_right",
+          "vertices_moved": 1
+        },
+        {
+          "name": "vrc.v_aa",
+          "vertices_moved": 602
+        },
+        {
+          "name": "vrc.v_ih",
+          "vertices_moved": 599
+        },
+        {
+          "name": "vrc.v_ou",
+          "vertices_moved": 602
+        },
+        {
+          "name": "vrc.v_e",
+          "vertices_moved": 595
+        },
+        {
+          "name": "vrc.v_oh",
+          "vertices_moved": 602
+        }
+      ]
+    },
+    {
+      "name": "vrm-mesh_WithoutBlendShape",
+      "data": "vrm-mesh_WithoutBlendShape.baked",
+      "vertices": 14220,
+      "faces": 19178,
+      "dimensions_m": [
+        1.8,
+        0.89,
+        1.88
+      ],
+      "uv_layers": [
+        "UVMap"
+      ],
+      "faces_per_material": {
+        "Face 3": 566,
+        "GenshinHair 9": 5921,
+        "GenshinBody 9": 12691
+      },
+      "uv_bounds_per_material": {
+        "Face 3": [
+          0.039,
+          0.174,
+          0.973,
+          0.986
+        ],
+        "GenshinHair 9": [
+          0.006,
+          0.004,
+          0.996,
+          0.995
+        ],
+        "GenshinBody 9": [
+          0.004,
+          0.004,
+          0.998,
+          0.998
+        ]
+      },
+      "modifiers": [
+        "ARMATURE:Armature"
+      ],
+      "vertex_groups": 104,
+      "weighted_vertices_on_secondary_bones": {
+        "+BowknotB_CB_A01": 838,
+        "+BowknotB_L_B01": 70,
+        "+BowknotB_L_B11": 112,
+        "+BowknotB_R_A01": 154,
+        "+BowknotF_R_A11": 646,
+        "+BowknotF_R_A12": 207,
+        "+BowknotF_R_A13": 110,
+        "+Breast_L_A01": 377,
+        "+Breast_R_A01": 392,
+        "+EyeBone_L_A01": 100,
+        "+EyeBone_R_A01": 99,
+        "+HairB_L_B01": 570,
+        "+HairB_L_B02": 631,
+        "+HairB_L_B03": 593,
+        "+HairB_L_B04": 589,
+        "+HairB_L_B05": 496,
+        "+HairB_L_B06": 372,
+        "+HairS_L_A11": 60,
+        "+HairS_L_A12": 140,
+        "+HairS_R_B11": 80,
+        "+HemB_L_B01": 249,
+        "+HemB_L_B02": 163,
+        "+HemB_L_B03": 50,
+        "+HemB_L_B04": 196,
+        "+HemB_L_C11": 257,
+        "+HemB_L_C12": 174,
+        "+HemB_L_C13": 53,
+        "+HemB_L_C14": 340,
+        "+HemB_R_B01": 252,
+        "+HemB_R_B02": 173,
+        "+HemB_R_B03": 50,
+        "+HemB_R_B04": 196,
+        "+HemB_R_C11": 260,
+        "+HemB_R_C12": 177,
+        "+HemB_R_C13": 53,
+        "+HemB_R_C14": 340,
+        "+HemF_L_C01": 58,
+        "+HemF_R_C01": 57,
+        "+SkirtS_L_A01": 136,
+        "+SkirtS_R_A01": 135,
+        "+SleeveB_L_A21": 866,
+        "+SleeveB_L_A22": 620,
+        "+SleeveB_L_A23": 471,
+        "+SleeveB_R_A31": 375,
+        "+SleeveB_R_A32": 374,
+        "+SleeveB_R_A33": 245,
+        "+SleeveB_R_A41": 403,
+        "+SleeveB_R_A42": 413,
+        "+SleeveB_R_A43": 269,
+        "+SleeveS_L_A21": 527,
+        "Head": 2149,
+        "LeftEye": 100,
+        "RightEye": 99
+      },
+      "shape_keys": []
+    }
+  ],
+  "materials": [
+    {
+      "name": "Face 3",
+      "users": 2,
+      "node_groups": [
+        "VRM Add-on MToon 1.0 MatCap UV Revision 1",
+        "VRM Add-on MToon 1.0 Normal Revision 1",
+        "VRM Add-on MToon 1.0 Output Revision 1",
+        "VRM Add-on MToon 1.0 UV Animation Revision 1",
+        "VRM Add-on MToon 1.0 UV Revision 1"
+      ],
+      "images": [
+        "Face_Diffuse"
+      ],
+      "node_types": {
+        "FRAME": 51,
+        "GROUP": 13,
+        "GROUP_INPUT": 148,
+        "GROUP_OUTPUT": 13,
+        "MAP_RANGE": 4,
+        "MATH": 352,
+        "NORMAL_MAP": 2,
+        "VECT_MATH": 17,
+        "COMBXYZ": 33,
+        "MIX": 17,
+        "VALUE": 3,
+        "SEPARATE_COLOR": 4,
+        "UVMAP": 1,
+        "VECTOR_ROTATE": 1,
+        "NEW_GEOMETRY": 2,
+        "MAPPING": 10,
+        "VECT_TRANSFORM": 1,
+        "MIX_SHADER": 5,
+        "TEX_IMAGE": 9,
+        "CLAMP": 21,
+        "SEPXYZ": 27,
+        "REROUTE": 92,
+        "OUTPUT_MATERIAL": 3,
+        "BSDF_PRINCIPLED": 1,
+        "EMISSION": 4,
+        "ADD_SHADER": 1,
+        "BSDF_DIFFUSE": 4,
+        "LAYER_WEIGHT": 1,
+        "LIGHT_PATH": 1,
+        "SHADERTORGB": 4,
+        "BSDF_TRANSPARENT": 2
+      },
+      "vrm_mtoon": {
+        "enabled": true,
+        "base_color_factor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "shade_color_factor": [
+          0.935,
+          0.629,
+          0.718
+        ],
+        "emissive_factor": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "GenshinBody 9",
+      "users": 1,
+      "node_groups": [
+        "VRM Add-on MToon 1.0 MatCap UV Revision 1",
+        "VRM Add-on MToon 1.0 Normal Revision 1",
+        "VRM Add-on MToon 1.0 Output Revision 1",
+        "VRM Add-on MToon 1.0 UV Animation Revision 1",
+        "VRM Add-on MToon 1.0 UV Revision 1"
+      ],
+      "images": [
+        "Body_Diffuse"
+      ],
+      "node_types": {
+        "FRAME": 51,
+        "GROUP": 13,
+        "GROUP_INPUT": 148,
+        "GROUP_OUTPUT": 13,
+        "MAP_RANGE": 4,
+        "MATH": 352,
+        "NORMAL_MAP": 2,
+        "VECT_MATH": 17,
+        "COMBXYZ": 33,
+        "MIX": 17,
+        "VALUE": 3,
+        "SEPARATE_COLOR": 4,
+        "UVMAP": 1,
+        "VECTOR_ROTATE": 1,
+        "NEW_GEOMETRY": 2,
+        "MAPPING": 10,
+        "VECT_TRANSFORM": 1,
+        "MIX_SHADER": 5,
+        "TEX_IMAGE": 9,
+        "CLAMP": 21,
+        "SEPXYZ": 27,
+        "REROUTE": 92,
+        "OUTPUT_MATERIAL": 3,
+        "BSDF_PRINCIPLED": 1,
+        "EMISSION": 4,
+        "ADD_SHADER": 1,
+        "BSDF_DIFFUSE": 4,
+        "LAYER_WEIGHT": 1,
+        "LIGHT_PATH": 1,
+        "SHADERTORGB": 4,
+        "BSDF_TRANSPARENT": 2
+      },
+      "vrm_mtoon": {
+        "enabled": true,
+        "base_color_factor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "shade_color_factor": [
+          0.935,
+          0.629,
+          0.718
+        ],
+        "emissive_factor": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "GenshinHair 9",
+      "users": 2,
+      "node_groups": [
+        "VRM Add-on MToon 1.0 MatCap UV Revision 1",
+        "VRM Add-on MToon 1.0 Normal Revision 1",
+        "VRM Add-on MToon 1.0 Output Revision 1",
+        "VRM Add-on MToon 1.0 UV Animation Revision 1",
+        "VRM Add-on MToon 1.0 UV Revision 1"
+      ],
+      "images": [
+        "Hair_Diffuse"
+      ],
+      "node_types": {
+        "FRAME": 51,
+        "GROUP": 13,
+        "GROUP_INPUT": 148,
+        "GROUP_OUTPUT": 13,
+        "MAP_RANGE": 4,
+        "MATH": 352,
+        "NORMAL_MAP": 2,
+        "VECT_MATH": 17,
+        "COMBXYZ": 33,
+        "MIX": 17,
+        "VALUE": 3,
+        "SEPARATE_COLOR": 4,
+        "UVMAP": 1,
+        "VECTOR_ROTATE": 1,
+        "NEW_GEOMETRY": 2,
+        "MAPPING": 10,
+        "VECT_TRANSFORM": 1,
+        "MIX_SHADER": 5,
+        "TEX_IMAGE": 9,
+        "CLAMP": 21,
+        "SEPXYZ": 27,
+        "REROUTE": 92,
+        "OUTPUT_MATERIAL": 3,
+        "BSDF_PRINCIPLED": 1,
+        "EMISSION": 4,
+        "ADD_SHADER": 1,
+        "BSDF_DIFFUSE": 4,
+        "LAYER_WEIGHT": 1,
+        "LIGHT_PATH": 1,
+        "SHADERTORGB": 4,
+        "BSDF_TRANSPARENT": 2
+      },
+      "vrm_mtoon": {
+        "enabled": true,
+        "base_color_factor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "shade_color_factor": [
+          0.935,
+          0.629,
+          0.718
+        ],
+        "emissive_factor": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "armatures": [
+    {
+      "name": "Armature",
+      "bones": 112,
+      "bone_families": {
+        "BowknotB_CB_A": 1,
+        "BowknotB_L_B": 2,
+        "BowknotB_R_A": 1,
+        "BowknotF_R_A": 3,
+        "Breast_L_A": 1,
+        "Breast_R_A": 1,
+        "EyeBone_L_A": 1,
+        "EyeBone_R_A": 1,
+        "ForearmArmTwist_R_A": 1,
+        "HairB_L_B": 6,
+        "HairS_L_A": 2,
+        "HairS_R_B": 1,
+        "HemB_L_B": 4,
+        "HemB_L_C": 4,
+        "HemB_R_B": 4,
+        "HemB_R_C": 4,
+        "HemF_L_C": 1,
+        "HemF_R_C": 1,
+        "SkirtS_L_A": 1,
+        "SkirtS_R_A": 1,
+        "SleeveB_L_A": 3,
+        "SleeveB_R_A": 6,
+        "SleeveS_L_A": 1,
+        "humanoid/other": 61
+      },
+      "spec_version": "0.0",
+      "humanoid_mapped": 49,
+      "humanoid_map": {
+        "hips": "Hips",
+        "leftUpperLeg": "Left leg",
+        "rightUpperLeg": "Right leg",
+        "leftLowerLeg": "Left knee",
+        "rightLowerLeg": "Right knee",
+        "leftFoot": "Left ankle",
+        "rightFoot": "Right ankle",
+        "spine": "Spine",
+        "chest": "Chest",
+        "neck": "Neck",
+        "head": "Head",
+        "leftShoulder": "Left shoulder",
+        "rightShoulder": "Right shoulder",
+        "leftUpperArm": "Left arm",
+        "rightUpperArm": "Right arm",
+        "leftLowerArm": "Left elbow",
+        "rightLowerArm": "Right elbow",
+        "leftHand": "Left wrist",
+        "rightHand": "Right wrist",
+        "leftThumbProximal": "Thumb0_L",
+        "leftThumbIntermediate": "Thumb1_L",
+        "leftThumbDistal": "Thumb2_L",
+        "leftIndexProximal": "IndexFinger1_L",
+        "leftIndexIntermediate": "IndexFinger2_L",
+        "leftIndexDistal": "IndexFinger3_L",
+        "leftMiddleProximal": "MiddleFinger1_L",
+        "leftMiddleIntermediate": "MiddleFinger2_L",
+        "leftMiddleDistal": "MiddleFinger3_L",
+        "leftRingProximal": "RingFinger1_L",
+        "leftRingIntermediate": "RingFinger2_L",
+        "leftRingDistal": "RingFinger3_L",
+        "leftLittleProximal": "LittleFinger1_L",
+        "leftLittleIntermediate": "LittleFinger2_L",
+        "leftLittleDistal": "LittleFinger3_L",
+        "rightThumbProximal": "Thumb0_R",
+        "rightThumbIntermediate": "Thumb1_R",
+        "rightThumbDistal": "Thumb2_R",
+        "rightIndexProximal": "IndexFinger1_R",
+        "rightIndexIntermediate": "IndexFinger2_R",
+        "rightIndexDistal": "IndexFinger3_R",
+        "rightMiddleProximal": "MiddleFinger1_R",
+        "rightMiddleIntermediate": "MiddleFinger2_R",
+        "rightMiddleDistal": "MiddleFinger3_R",
+        "rightRingProximal": "RingFinger1_R",
+        "rightRingIntermediate": "RingFinger2_R",
+        "rightRingDistal": "RingFinger3_R",
+        "rightLittleProximal": "LittleFinger1_R",
+        "rightLittleIntermediate": "LittleFinger2_R",
+        "rightLittleDistal": "LittleFinger3_R"
+      }
+    }
+  ],
+  "images": [
+    {
+      "name": "Body_Diffuse",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": "//textures/Body_Diffuse.png"
+    },
+    {
+      "name": "Face_Diffuse",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": "//textures/Face_Diffuse.png"
+    },
+    {
+      "name": "Hair_Diffuse",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": "//textures/Hair_Diffuse.png"
+    },
+    {
+      "name": "Render Result",
+      "size": [
+        0,
+        0
+      ],
+      "packed": false,
+      "filepath": ""
+    },
+    {
+      "name": "Viewer Node",
+      "size": [
+        256,
+        256
+      ],
+      "packed": false,
+      "filepath": ""
+    }
+  ]
+}
