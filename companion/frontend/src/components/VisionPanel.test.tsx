@@ -1,0 +1,67 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import type { VisionUpdate } from '../vision/types';
+import { VisionPanel } from './VisionPanel';
+
+const running: VisionUpdate = {
+  type: 'vision',
+  status: { state: 'running', detail: null },
+  fps: 29.6,
+  hands: [{ handedness: 'Right', gesture: 'thumbs_up', gesture_score: 0.9, fingers_up: 1, palm: { x: 0.5, y: 0.5 } }],
+  events: [],
+};
+
+describe('VisionPanel', () => {
+  it('shows hands, fps and recent gestures when the camera is running', () => {
+    render(
+      <VisionPanel
+        connection="open"
+        latest={running}
+        recentEvents={[{ id: 3, name: 'wave', handedness: 'Left' }]}
+      />,
+    );
+
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getByText('30 fps')).toBeInTheDocument();
+    expect(screen.getByText('Right hand: Thumbs up, 1 finger up')).toBeInTheDocument();
+    expect(screen.getByText('Wave')).toBeInTheDocument();
+    expect(screen.getByText('Left hand')).toBeInTheDocument();
+  });
+
+  it('shows the camera preview only after it is switched on', async () => {
+    render(<VisionPanel connection="open" latest={running} recentEvents={[]} />);
+    expect(screen.queryByAltText('Camera preview')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Camera preview'));
+    expect(screen.getByAltText('Camera preview')).toHaveAttribute('src', '/api/video');
+  });
+
+  it('prompts the user when no hands are visible', () => {
+    render(<VisionPanel connection="open" latest={{ ...running, hands: [] }} recentEvents={[]} />);
+    expect(screen.getByText('Show your hand to the camera.')).toBeInTheDocument();
+    expect(screen.getByText('None yet')).toBeInTheDocument();
+  });
+
+  it('shows a waiting state before the first update arrives', () => {
+    render(<VisionPanel connection="connecting" latest={null} recentEvents={[]} />);
+    expect(screen.getByText('Waiting for the camera...')).toBeInTheDocument();
+  });
+
+  it('explains when the backend cannot be reached', () => {
+    render(<VisionPanel connection="closed" latest={null} recentEvents={[]} />);
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the vision backend");
+  });
+
+  it('shows the backend detail when the camera is unavailable', () => {
+    const update: VisionUpdate = {
+      ...running,
+      hands: [],
+      status: { state: 'camera_unavailable', detail: 'Could not open camera 0.' },
+    };
+    render(<VisionPanel connection="open" latest={update} recentEvents={[]} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Camera unavailable. Could not open camera 0.');
+  });
+});

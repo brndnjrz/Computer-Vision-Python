@@ -1,0 +1,9 @@
+# The model's license disallows redistribution, and references are third-party images.
+# Only scripts and docs are tracked.
+originals/
+models/
+textures/
+renders/
+references/
+*.blend1
+__pycache__/

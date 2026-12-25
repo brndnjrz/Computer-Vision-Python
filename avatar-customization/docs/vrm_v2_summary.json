@@ -1,0 +1,506 @@
+{
+  "asset": {
+    "generator": "saturday06_blender_vrm_exporter_experimental_4.10.7",
+    "version": "2.0"
+  },
+  "extensions_used": [
+    "KHR_materials_unlit",
+    "VRM"
+  ],
+  "vrm_spec": "0.0",
+  "exporter": "saturday06_blender_vrm_exporter_experimental_4.10.7",
+  "meta": {
+    "allowedUserName": "Everyone",
+    "author": "6",
+    "commercialUssageName": "Allow",
+    "contactInformation": "",
+    "licenseName": "Other",
+    "otherLicenseUrl": "https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=disallow&sexual_expression=disallow&version=1&violent_expression=allow",
+    "otherPermissionUrl": "https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=disallow&sexual_expression=disallow&version=1&violent_expression=allow",
+    "reference": "",
+    "sexualUssageName": "Disallow",
+    "title": "6",
+    "version": "6",
+    "violentUssageName": "Allow"
+  },
+  "counts": {
+    "nodes": 114,
+    "meshes": 2,
+    "materials": 3,
+    "textures": 3,
+    "images": 3,
+    "skins": 2
+  },
+  "meshes": [
+    {
+      "name": "vrm-mesh.baked",
+      "primitives": 2,
+      "morph_targets": 8
+    },
+    {
+      "name": "vrm-mesh_WithoutBlendShape.baked",
+      "primitives": 3,
+      "morph_targets": 0
+    }
+  ],
+  "materials": [
+    {
+      "name": "Face 3",
+      "alpha_mode": "OPAQUE",
+      "double_sided": true
+    },
+    {
+      "name": "GenshinHair 9",
+      "alpha_mode": "OPAQUE",
+      "double_sided": true
+    },
+    {
+      "name": "GenshinBody 9",
+      "alpha_mode": "OPAQUE",
+      "double_sided": true
+    }
+  ],
+  "vrm_material_properties": [
+    {
+      "name": "Face 3",
+      "shader": "VRM/MToon",
+      "render_queue": -1,
+      "textures": [
+        "_MainTex",
+        "_ShadeTexture"
+      ],
+      "colors": {
+        "_Color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "_EmissionColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_OutlineColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_RimColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_ShadeColor": [
+          0.97,
+          0.81,
+          0.86,
+          1
+        ]
+      },
+      "rim_fresnel_power": 1.0
+    },
+    {
+      "name": "GenshinHair 9",
+      "shader": "VRM/MToon",
+      "render_queue": -1,
+      "textures": [
+        "_MainTex",
+        "_ShadeTexture"
+      ],
+      "colors": {
+        "_Color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "_EmissionColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_OutlineColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_RimColor": [
+          0.351,
+          0.299,
+          0.435,
+          1
+        ],
+        "_ShadeColor": [
+          0.85,
+          0.828,
+          0.944,
+          1
+        ]
+      },
+      "rim_fresnel_power": 4.0
+    },
+    {
+      "name": "GenshinBody 9",
+      "shader": "VRM/MToon",
+      "render_queue": -1,
+      "textures": [
+        "_MainTex",
+        "_ShadeTexture"
+      ],
+      "colors": {
+        "_Color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "_EmissionColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_OutlineColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_RimColor": [
+          0.0,
+          0.0,
+          0.0,
+          1
+        ],
+        "_ShadeColor": [
+          0.97,
+          0.81,
+          0.86,
+          1
+        ]
+      },
+      "rim_fresnel_power": 1.0
+    }
+  ],
+  "images": [
+    {
+      "name": "Face_Diffuse",
+      "mime": "image/png"
+    },
+    {
+      "name": "Hair_Diffuse",
+      "mime": "image/png"
+    },
+    {
+      "name": "Body_Diffuse",
+      "mime": "image/png"
+    }
+  ],
+  "humanoid_bones": {
+    "hips": "Hips",
+    "spine": "Spine",
+    "chest": "Chest",
+    "neck": "Neck",
+    "head": "Head",
+    "leftEye": "LeftEye",
+    "rightEye": "RightEye",
+    "leftUpperLeg": "Left leg",
+    "leftLowerLeg": "Left knee",
+    "leftFoot": "Left ankle",
+    "leftToes": "Left toe",
+    "rightUpperLeg": "Right leg",
+    "rightLowerLeg": "Right knee",
+    "rightFoot": "Right ankle",
+    "rightToes": "Right toe",
+    "leftShoulder": "Left shoulder",
+    "leftUpperArm": "Left arm",
+    "leftLowerArm": "Left elbow",
+    "leftHand": "Left wrist",
+    "rightShoulder": "Right shoulder",
+    "rightUpperArm": "Right arm",
+    "rightLowerArm": "Right elbow",
+    "rightHand": "Right wrist",
+    "leftThumbProximal": "Thumb0_L",
+    "leftThumbIntermediate": "Thumb1_L",
+    "leftThumbDistal": "Thumb2_L",
+    "leftIndexProximal": "IndexFinger1_L",
+    "leftIndexIntermediate": "IndexFinger2_L",
+    "leftIndexDistal": "IndexFinger3_L",
+    "leftMiddleProximal": "MiddleFinger1_L",
+    "leftMiddleIntermediate": "MiddleFinger2_L",
+    "leftMiddleDistal": "MiddleFinger3_L",
+    "leftRingProximal": "RingFinger1_L",
+    "leftRingIntermediate": "RingFinger2_L",
+    "leftRingDistal": "RingFinger3_L",
+    "leftLittleProximal": "LittleFinger1_L",
+    "leftLittleIntermediate": "LittleFinger2_L",
+    "leftLittleDistal": "LittleFinger3_L",
+    "rightThumbProximal": "Thumb0_R",
+    "rightThumbIntermediate": "Thumb1_R",
+    "rightThumbDistal": "Thumb2_R",
+    "rightIndexProximal": "IndexFinger1_R",
+    "rightIndexIntermediate": "IndexFinger2_R",
+    "rightIndexDistal": "IndexFinger3_R",
+    "rightMiddleProximal": "MiddleFinger1_R",
+    "rightMiddleIntermediate": "MiddleFinger2_R",
+    "rightMiddleDistal": "MiddleFinger3_R",
+    "rightRingProximal": "RingFinger1_R",
+    "rightRingIntermediate": "RingFinger2_R",
+    "rightRingDistal": "RingFinger3_R",
+    "rightLittleProximal": "LittleFinger1_R",
+    "rightLittleIntermediate": "LittleFinger2_R",
+    "rightLittleDistal": "LittleFinger3_R"
+  },
+  "blend_shape_groups": [
+    {
+      "name": "Neutral",
+      "preset": "neutral",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "A",
+      "preset": "a",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.v_aa",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "I",
+      "preset": "i",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.v_ih",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "U",
+      "preset": "u",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.v_ou",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "E",
+      "preset": "e",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.v_e",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "O",
+      "preset": "o",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.v_oh",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Blink",
+      "preset": "blink",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.blink_left",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Joy",
+      "preset": "joy",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "Blink Happy",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Angry",
+      "preset": "angry",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Sorrow",
+      "preset": "sorrow",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Fun",
+      "preset": "fun",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "LookUp",
+      "preset": "lookup",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "LookDown",
+      "preset": "lookdown",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "LookLeft",
+      "preset": "lookleft",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "LookRight",
+      "preset": "lookright",
+      "binds": [],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Blink_L",
+      "preset": "blink_l",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.blink_left",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    },
+    {
+      "name": "Blink_R",
+      "preset": "blink_r",
+      "binds": [
+        {
+          "mesh": "vrm-mesh.baked",
+          "shape": "vrc.blink_right",
+          "weight": 100.0
+        }
+      ],
+      "material_binds": 0,
+      "is_binary": false
+    }
+  ],
+  "look_at": {
+    "type": "Bone",
+    "horizontal_inner": {
+      "curve": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0
+      ],
+      "xRange": 90.0,
+      "yRange": 16.0
+    },
+    "horizontal_outer": {
+      "curve": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0
+      ],
+      "xRange": 90.0,
+      "yRange": 20.0
+    },
+    "vertical_down": {
+      "curve": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0
+      ],
+      "xRange": 90.0,
+      "yRange": 16.0
+    },
+    "vertical_up": {
+      "curve": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0
+      ],
+      "xRange": 90.0,
+      "yRange": 14.0
+    }
+  },
+  "spring_bone_groups": [
+    {
+      "comment": "",
+      "stiffness": 1.0,
+      "gravity_power": 0.0,
+      "drag_force": 0.4000000059604645,
+      "hit_radius": 0.019999999552965164,
+      "root_bones": [],
+      "collider_groups": []
+    }
+  ],
+  "collider_groups": []
+}

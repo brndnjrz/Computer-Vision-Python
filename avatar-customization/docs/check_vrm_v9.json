@@ -1,0 +1,257 @@
+{
+  "file": "character_v9.vrm",
+  "metaVersion": "0",
+  "humanBones": 53,
+  "meshes": [
+    "",
+    "HairClip",
+    "Headset",
+    "Pendant",
+    "vrm-mesh",
+    "vrm-mesh_WithoutBlendShape"
+  ],
+  "expressions": [
+    {
+      "name": "neutral",
+      "binds": 0,
+      "morphsMoved": 0,
+      "materialBinds": 0
+    },
+    {
+      "name": "aa",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "ih",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "ou",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "ee",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "oh",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "blink",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "happy",
+      "binds": 2,
+      "morphsMoved": 4,
+      "materialBinds": 0
+    },
+    {
+      "name": "angry",
+      "binds": 4,
+      "morphsMoved": 10,
+      "materialBinds": 0
+    },
+    {
+      "name": "sad",
+      "binds": 3,
+      "morphsMoved": 7,
+      "materialBinds": 0
+    },
+    {
+      "name": "relaxed",
+      "binds": 2,
+      "morphsMoved": 4,
+      "materialBinds": 0
+    },
+    {
+      "name": "lookUp",
+      "binds": 0,
+      "morphsMoved": 0,
+      "materialBinds": 0
+    },
+    {
+      "name": "lookDown",
+      "binds": 0,
+      "morphsMoved": 0,
+      "materialBinds": 0
+    },
+    {
+      "name": "lookLeft",
+      "binds": 0,
+      "morphsMoved": 0,
+      "materialBinds": 0
+    },
+    {
+      "name": "lookRight",
+      "binds": 0,
+      "morphsMoved": 0,
+      "materialBinds": 0
+    },
+    {
+      "name": "blinkLeft",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "blinkRight",
+      "binds": 1,
+      "morphsMoved": 2,
+      "materialBinds": 0
+    },
+    {
+      "name": "surprised",
+      "binds": 4,
+      "morphsMoved": 10,
+      "materialBinds": 0
+    },
+    {
+      "name": "Confident",
+      "binds": 4,
+      "morphsMoved": 9,
+      "materialBinds": 0
+    },
+    {
+      "name": "Curious",
+      "binds": 3,
+      "morphsMoved": 7,
+      "materialBinds": 0
+    },
+    {
+      "name": "Thinking",
+      "binds": 4,
+      "morphsMoved": 10,
+      "materialBinds": 0
+    },
+    {
+      "name": "Listening",
+      "binds": 4,
+      "morphsMoved": 10,
+      "materialBinds": 0
+    },
+    {
+      "name": "Amused",
+      "binds": 2,
+      "morphsMoved": 4,
+      "materialBinds": 0
+    },
+    {
+      "name": "Concerned",
+      "binds": 2,
+      "morphsMoved": 5,
+      "materialBinds": 0
+    },
+    {
+      "name": "Excited",
+      "binds": 5,
+      "morphsMoved": 12,
+      "materialBinds": 0
+    },
+    {
+      "name": "Focused",
+      "binds": 3,
+      "morphsMoved": 8,
+      "materialBinds": 0
+    },
+    {
+      "name": "Embarrassed",
+      "binds": 4,
+      "morphsMoved": 7,
+      "materialBinds": 1
+    },
+    {
+      "name": "Playful",
+      "binds": 3,
+      "morphsMoved": 6,
+      "materialBinds": 0
+    }
+  ],
+  "stuckMorphs": [],
+  "lookAt": {
+    "applier": "VRMLookAtBoneApplier",
+    "horizontalOuter": {
+      "inputMaxValue": 90,
+      "outputScale": 20
+    },
+    "horizontalInner": {
+      "inputMaxValue": 90,
+      "outputScale": 16
+    },
+    "verticalUp": {
+      "inputMaxValue": 90,
+      "outputScale": 14
+    },
+    "verticalDown": {
+      "inputMaxValue": 90,
+      "outputScale": 16
+    }
+  },
+  "springs": {
+    "joints": 42,
+    "colliders": 16,
+    "finite": true,
+    "worstPenetrationM": 0,
+    "worstPair": null,
+    "byFamily": {
+      "HairS": {
+        "joints": 3,
+        "settleM": 0.004,
+        "maxMoveM": 0.102
+      },
+      "GameObject": {
+        "joints": 5,
+        "settleM": 0.01,
+        "maxMoveM": 0.102
+      },
+      "HemB": {
+        "joints": 16,
+        "settleM": 0.039,
+        "maxMoveM": 0.334
+      },
+      "HemF": {
+        "joints": 2,
+        "settleM": 0.002,
+        "maxMoveM": 0.057
+      },
+      "SkirtS": {
+        "joints": 2,
+        "settleM": 0.006,
+        "maxMoveM": 0.054
+      },
+      "SleeveB": {
+        "joints": 6,
+        "settleM": 0.046,
+        "maxMoveM": 0.311
+      },
+      "SleeveS": {
+        "joints": 1,
+        "settleM": 0.003,
+        "maxMoveM": 0.023
+      },
+      "BowknotB": {
+        "joints": 4,
+        "settleM": 0.022,
+        "maxMoveM": 0.064
+      },
+      "BowknotF": {
+        "joints": 3,
+        "settleM": 0,
+        "maxMoveM": 0.065
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Downloaded MediaPipe models (fetch with backend/scripts/download_model.py)
+backend/models/*.task
+backend/models/*.part
+
+# Node
+node_modules/
+dist/
+
+# Character models are personal and often have license limits on sharing. Keep them out of git.
+frontend/public/models/*.vrm
