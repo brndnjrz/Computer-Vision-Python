@@ -9,12 +9,20 @@ from pydantic import BaseModel
 
 BACKEND_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_PATH = BACKEND_DIR / "models" / "gesture_recognizer.task"
+DEFAULT_VOICE_MODEL_PATH = BACKEND_DIR / "models" / "kokoro-v1.0.onnx"
+DEFAULT_VOICES_PATH = BACKEND_DIR / "models" / "voices-v1.0.bin"
 
 # Public MediaPipe model hosted by Google. Downloaded once by scripts/download_model.py.
 GESTURE_MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task"
 )
+
+# Kokoro text-to-speech model files (open weights, Apache 2.0), published with kokoro-onnx on GitHub.
+# Downloaded once by scripts/download_voice.py: about 310 MB and 27 MB.
+KOKORO_RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+KOKORO_MODEL_URL = f"{KOKORO_RELEASE}/kokoro-v1.0.onnx"
+KOKORO_VOICES_URL = f"{KOKORO_RELEASE}/voices-v1.0.bin"
 
 
 class Settings(BaseModel):
@@ -34,6 +42,15 @@ class Settings(BaseModel):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.2"
     companion_name: str = "Nova"
+
+    # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
+    # af_bella, af_nicole, af_sky, bf_emma, ...) or a mix such as "af_nicole:70,af_sky:30".
+    # TTS_SPEED 1.1 talks a little faster.
+    tts_enabled: bool = True
+    tts_voice: str = "af_nicole:50,af_bella:50"
+    tts_speed: float = 1.0
+    voice_model_path: Path = DEFAULT_VOICE_MODEL_PATH
+    voices_path: Path = DEFAULT_VOICES_PATH
 
     @classmethod
     def from_env(cls) -> Settings:

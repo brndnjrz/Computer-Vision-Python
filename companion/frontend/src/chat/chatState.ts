@@ -1,4 +1,4 @@
-import type { BrainStatus, ServerMessage } from './types';
+import type { BrainStatus, ServerMessage, VoiceStatus } from './types';
 
 export interface Sentence {
   text: string;
@@ -12,6 +12,7 @@ export type ChatEntry =
 
 export interface ChatState {
   status: BrainStatus | null;
+  voice: VoiceStatus | null;
   companion: string;
   entries: ChatEntry[];
   /** True from sending a message until her reply is finished (or fails). */
@@ -19,7 +20,7 @@ export interface ChatState {
   nextId: number;
 }
 
-export const INITIAL_CHAT: ChatState = { status: null, companion: 'Nova', entries: [], busy: false, nextId: 1 };
+export const INITIAL_CHAT: ChatState = { status: null, voice: null, companion: 'Nova', entries: [], busy: false, nextId: 1 };
 
 export type ChatAction =
   | { kind: 'sent'; text: string }
@@ -66,7 +67,9 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const message = action.message;
       switch (message.type) {
         case 'status':
-          return { ...state, status: message.status, companion: message.companion };
+          return { ...state, status: message.status, companion: message.companion, voice: message.voice };
+        case 'voice_error':
+          return withEntry(state, { role: 'error', text: `Her voice stopped: ${message.detail}` });
         case 'thinking':
           return withEntry(state, { role: 'companion', sentences: [], pending: true });
         case 'sentence':

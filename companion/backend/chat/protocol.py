@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from chat.brain import BrainStatus
+from voice.tts import VoiceStatus
 
 MAX_MESSAGE_CHARS = 2000
 
@@ -19,6 +20,8 @@ class UserMessage(BaseModel):
 
     type: Literal["user_message"] = "user_message"
     text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    # False keeps her quiet for this reply (the voice switch in the chat panel).
+    speak: bool = True
 
 
 class CheckStatus(BaseModel):
@@ -40,6 +43,7 @@ class ChatStatusMessage(BaseModel):
     type: Literal["status"] = "status"
     status: BrainStatus
     companion: str
+    voice: VoiceStatus
 
 
 class ThinkingMessage(BaseModel):
@@ -57,6 +61,22 @@ class SentenceMessage(BaseModel):
     emotion: str | None = None
 
 
+class AudioMessage(BaseModel):
+    """Her voice for sentence `index`, as a base64 WAV. Arrives shortly after the sentence's text."""
+
+    type: Literal["audio"] = "audio"
+    index: int
+    duration: float
+    wav_base64: str
+
+
+class VoiceErrorMessage(BaseModel):
+    """Her voice failed for this reply. The text keeps coming; the panel shows why she went quiet."""
+
+    type: Literal["voice_error"] = "voice_error"
+    detail: str
+
+
 class DoneMessage(BaseModel):
     type: Literal["done"] = "done"
     text: str
@@ -67,4 +87,12 @@ class ErrorMessage(BaseModel):
     detail: str
 
 
-ServerMessage = ChatStatusMessage | ThinkingMessage | SentenceMessage | DoneMessage | ErrorMessage
+ServerMessage = (
+    ChatStatusMessage
+    | ThinkingMessage
+    | SentenceMessage
+    | AudioMessage
+    | VoiceErrorMessage
+    | DoneMessage
+    | ErrorMessage
+)

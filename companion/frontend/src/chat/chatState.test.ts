@@ -8,7 +8,12 @@ function run(...actions: ChatAction[]): ChatState {
 
 const ready: ChatAction = {
   kind: 'server',
-  message: { type: 'status', status: { state: 'ready', model: 'llama3.2', detail: null }, companion: 'Nova' },
+  message: {
+    type: 'status',
+    status: { state: 'ready', model: 'llama3.2', detail: null },
+    companion: 'Nova',
+    voice: { state: 'ready', voice: 'af_heart', detail: null },
+  },
 };
 
 describe('chatReducer', () => {
@@ -53,6 +58,12 @@ describe('chatReducer', () => {
     expect(state.entries[1]).toMatchObject({ pending: false });
   });
 
+  it('keeps the voice status and notes a voice failure in the conversation', () => {
+    const state = run(ready, { kind: 'server', message: { type: 'voice_error', detail: 'engine crashed' } });
+    expect(state.voice?.state).toBe('ready');
+    expect(state.entries).toEqual([{ id: 1, role: 'error', text: 'Her voice stopped: engine crashed' }]);
+  });
+
   it('ignores a disconnect while idle', () => {
     const state = run(ready, { kind: 'disconnected' });
     expect(state.entries).toEqual([]);
@@ -62,7 +73,12 @@ describe('chatReducer', () => {
   it('takes her name from the status', () => {
     const state = run({
       kind: 'server',
-      message: { type: 'status', status: { state: 'ready', model: 'm', detail: null }, companion: 'Aiko' },
+      message: {
+        type: 'status',
+        status: { state: 'ready', model: 'm', detail: null },
+        companion: 'Aiko',
+        voice: { state: 'disabled', voice: 'af_heart', detail: null },
+      },
     });
     expect(state.companion).toBe('Aiko');
   });

@@ -4,8 +4,10 @@ import {
   Button,
   Chip,
   CircularProgress,
+  FormControlLabel,
   Paper,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -20,6 +22,8 @@ interface ChatPanelProps {
   chat: ChatState;
   onSend: (text: string) => void;
   onRecheck: () => void;
+  voiceOn: boolean;
+  onVoiceChange: (on: boolean) => void;
 }
 
 interface ChipInfo {
@@ -43,12 +47,13 @@ function statusChip(connection: ConnectionState, chat: ChatState): ChipInfo {
 }
 
 /** Type to her; her replies appear sentence by sentence while her face follows along. */
-export function ChatPanel({ connection, chat, onSend, onRecheck }: ChatPanelProps) {
+export function ChatPanel({ connection, chat, onSend, onRecheck, voiceOn, onVoiceChange }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const chip = statusChip(connection, chat);
   const ready = connection === 'open' && chat.status?.state === 'ready';
   const canSend = ready && !chat.busy && draft.trim().length > 0;
+  const voiceReady = chat.voice?.state === 'ready';
 
   useEffect(() => {
     const list = listRef.current;
@@ -76,10 +81,29 @@ export function ChatPanel({ connection, chat, onSend, onRecheck }: ChatPanelProp
         <Typography variant="subtitle1" fontWeight={600}>
           Chat with {chat.companion}
         </Typography>
-        <Chip size="small" label={chip.label} color={chip.color} />
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <FormControlLabel
+            sx={{ mr: 0 }}
+            control={
+              <Switch
+                size="small"
+                checked={voiceOn && voiceReady}
+                disabled={!voiceReady}
+                onChange={(_, on) => onVoiceChange(on)}
+              />
+            }
+            label={<Typography variant="caption">Voice</Typography>}
+          />
+          <Chip size="small" label={chip.label} color={chip.color} />
+        </Stack>
       </Stack>
 
       <ChatNotice connection={connection} chat={chat} onRecheck={onRecheck} />
+      {ready && chat.voice && !voiceReady && chat.voice.state !== 'disabled' && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          She'll reply in text only. {chat.voice.detail}
+        </Alert>
+      )}
 
       <Box
         ref={listRef}
@@ -119,7 +143,7 @@ export function ChatPanel({ connection, chat, onSend, onRecheck }: ChatPanelProp
   );
 }
 
-function ChatNotice({ connection, chat, onRecheck }: Omit<ChatPanelProps, 'onSend'>) {
+function ChatNotice({ connection, chat, onRecheck }: Pick<ChatPanelProps, 'connection' | 'chat' | 'onRecheck'>) {
   if (connection === 'closed') {
     return (
       <Alert severity="error">

@@ -38,7 +38,12 @@ class FakeSocket {
   }
 }
 
-const READY = { type: 'status', status: { state: 'ready', model: 'llama3.2', detail: null }, companion: 'Nova' };
+const READY = {
+  type: 'status',
+  status: { state: 'ready', model: 'llama3.2', detail: null },
+  companion: 'Nova',
+  voice: { state: 'ready', voice: 'af_heart', detail: null },
+};
 const realWebSocket = globalThis.WebSocket;
 
 beforeEach(() => {
@@ -64,7 +69,7 @@ describe('useChatSocket', () => {
 
     act(() => result.current.send('hello'));
 
-    expect(live.sent).toEqual([JSON.stringify({ type: 'user_message', text: 'hello' })]);
+    expect(live.sent).toEqual([JSON.stringify({ type: 'user_message', text: 'hello', speak: true })]);
     expect(result.current.chat.entries).toEqual([{ id: 1, role: 'user', text: 'hello' }]);
   });
 

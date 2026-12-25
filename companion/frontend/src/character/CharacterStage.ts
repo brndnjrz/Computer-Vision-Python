@@ -30,6 +30,7 @@ export class CharacterStage {
   private animator: Animator | null = null;
   private body: { heights: BodyHeights; center: THREE.Vector3 } | null = null;
   private framing: Framing = 'upper';
+  private voiceLevel: () => number = () => 0;
   private disposed = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -93,6 +94,7 @@ export class CharacterStage {
     this.scene.add(vrm.scene);
     this.body = measureBody(vrm);
     this.animator = new Animator(vrm, this.camera);
+    this.animator.setVoiceLevel(this.voiceLevel);
     this.applyFraming();
 
     return describeModel(vrm, repaired, WANTED_EXPRESSIONS);
@@ -120,8 +122,14 @@ export class CharacterStage {
     this.animator?.setThinking(thinking);
   }
 
-  say(text: string, emotion: string | null): void {
-    this.animator?.say(text, emotion);
+  say(text: string, emotion: string | null, duration?: number): void {
+    this.animator?.say(text, emotion, duration);
+  }
+
+  /** Her mouth follows this loudness source while she talks. Kept across model reloads. */
+  setVoiceLevel(source: () => number): void {
+    this.voiceLevel = source;
+    this.animator?.setVoiceLevel(source);
   }
 
   stopSpeaking(): void {

@@ -6,8 +6,11 @@ built in phases (see [ROADMAP.md](ROADMAP.md)).
 **Phase 1 (current): gesture companion.** Show a hand sign to the camera and she reacts.
 Wave and she waves back. Give a thumbs up and she smiles and nods. Her eyes and head follow your hand.
 
-**Phase 3a (in progress): text chat.** Type to her in the Chat panel. A local AI model (through
-Ollama) writes her replies, and her face follows the emotion of each sentence. Nothing leaves your Mac.
+**Phase 3a: text chat.** Type to her in the Chat panel. A local AI model (through Ollama) writes
+her replies, and her face follows the emotion of each sentence. Nothing leaves your Mac.
+
+**Phase 3b (in progress): her voice.** She says each sentence out loud with a local voice
+(Kokoro), and her mouth moves with the sound.
 
 ## How it fits together
 
@@ -25,9 +28,12 @@ Webcam -> backend (Python)                          -> frontend (browser)
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
   personality and emotion tags, `sentences.py` splits the streamed reply into tagged sentences.
   Replies stream to the browser over the WebSocket at `/ws/chat`.
+- **backend/voice/**: her voice. `tts.py` turns each sentence into a WAV with Kokoro, while the
+  rest of the reply is still being written.
 - **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code, and
   `src/character/reactions.ts` is where each reaction's pose lives. `src/chat/` and
-  `src/components/ChatPanel.tsx` are the chat.
+  `src/components/ChatPanel.tsx` are the chat. `src/voice/` plays her voice in order and
+  keeps each sentence's face in step with its audio.
 
 ## One-time setup
 
@@ -66,6 +72,20 @@ ollama pull llama3.2   # about 2 GB; run it again later to update the model
 
 The Ollama app (or `ollama serve`) must be running while you chat. To use another model, start
 the backend with `OLLAMA_MODEL=<name>`. Her name comes from `COMPANION_NAME` (default: Nova).
+
+**Her voice (Phase 3b):** install the voice package, then download the voice model (about 340 MB,
+from the kokoro-onnx GitHub releases) into `backend/models/`:
+
+```bash
+cd backend
+uv sync
+uv run python scripts/download_voice.py
+```
+
+Settings: `TTS_VOICE` picks her voice. It is one of Kokoro's built-in voices (`af_heart`,
+`af_bella`, `af_nicole`, `af_sky`, `bf_emma`, ...) or a mix of them with relative weights. The
+default is `af_nicole:50,af_bella:50`, half Nicole (soft) and half Bella (warm). `TTS_SPEED`
+(default `1.0`) sets her pace, and `TTS_ENABLED=false` turns her voice off.
 
 ## Running it
 
@@ -109,6 +129,11 @@ downloaded, the panel says what to run; press **Check again** afterwards.
 
 The first reply after starting Ollama is slower, because the model has to load into memory first.
 After that it stays loaded for 30 minutes.
+
+When her voice is set up, the **Voice** switch in the Chat panel is on. Each sentence then appears
+when she starts saying it, and her mouth opens with the loudness of her voice, with a small nod on
+stressed words. Turn the switch off for text only. If the voice isn't installed the panel says what
+to run, and she replies in text.
 
 ## Viewing her
 

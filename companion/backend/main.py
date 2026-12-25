@@ -7,6 +7,7 @@ Run from companion/backend:
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -18,8 +19,19 @@ from pydantic import ValidationError
 
 from broadcaster import Broadcaster
 from chat.brain import BrainError, ChatBrain, OllamaBrain
-from chat.protocol import ChatStatusMessage, CheckStatus, ErrorMessage, ServerMessage, client_message
+from chat.protocol import (
+    AudioMessage,
+    ChatStatusMessage,
+    CheckStatus,
+    DoneMessage,
+    ErrorMessage,
+    SentenceMessage,
+    ServerMessage,
+    VoiceErrorMessage,
+    client_message,
+)
 from chat.session import ChatSession
+from voice.tts import DisabledVoice, KokoroEngine, SpeechEngine, VoiceError
 from protocol import HealthResponse, VisionStatus, VisionUpdate
 from settings import Settings
 from vision.service import VisionService
@@ -46,16 +58,24 @@ class VisionSource(Protocol):
 
 VisionFactory = Callable[[Settings, Callable[[VisionUpdate], None]], VisionSource]
 BrainFactory = Callable[[Settings], ChatBrain]
+VoiceFactory = Callable[[Settings], SpeechEngine]
 
 
 def ollama_brain(settings: Settings) -> ChatBrain:
     return OllamaBrain(settings.ollama_url, settings.ollama_model)
 
 
+def kokoro_voice(settings: Settings) -> SpeechEngine:
+    if not settings.tts_enabled:
+        return DisabledVoice(settings.tts_voice)
+    return KokoroEngine(settings.voice_model_path, settings.voices_path, settings.tts_voice, settings.tts_speed)
+
+
 def create_app(
     settings: Settings | None = None,
     vision_factory: VisionFactory = VisionService,
     brain_factory: BrainFactory = ollama_brain,
+    voice_factory: VoiceFactory = kokoro_voice,
 ) -> FastAPI:
     app_settings = settings or Settings.from_env()
 
@@ -66,11 +86,17 @@ def create_app(
         app.state.broadcaster = broadcaster
         app.state.vision = vision
         app.state.brain = brain_factory(app_settings)
+        app.state.voice = voice_factory(app_settings)
+        # Load the voice model in the background, so startup stays quick and her first sentence doesn't wait.
+        warm_up = getattr(app.state.voice, "warm_up", None)
+        warming = asyncio.create_task(warm_up()) if warm_up else None
         vision.start()
         try:
             yield
         finally:
             vision.stop()
+            if warming:
+                warming.cancel()
 
     app = FastAPI(title="Anime Companion - Vision Backend", lifespan=lifespan)
 
@@ -127,13 +153,42 @@ def create_app(
         """One conversation per connection. Send {"type": "user_message", "text": ...}; her reply streams back."""
         await websocket.accept()
         brain: ChatBrain = websocket.app.state.brain
+        voice: SpeechEngine = websocket.app.state.voice
         session = ChatSession(brain, app_settings.companion_name)
+        # Text and audio are sent from two tasks; one message must go out whole before the next.
+        send_lock = asyncio.Lock()
 
         async def send(message: ServerMessage) -> None:
-            await websocket.send_text(message.model_dump_json())
+            async with send_lock:
+                await websocket.send_text(message.model_dump_json())
 
         async def send_status() -> None:
-            await send(ChatStatusMessage(status=await brain.check(), companion=app_settings.companion_name))
+            await send(
+                ChatStatusMessage(
+                    status=await brain.check(), companion=app_settings.companion_name, voice=voice.check()
+                )
+            )
+
+        async def speak(sentences: asyncio.Queue[SentenceMessage | None]) -> None:
+            """Turns sentences into audio in order, while the model keeps writing the next ones."""
+            failed = False
+            while (sentence := await sentences.get()) is not None:
+                if failed:
+                    continue
+                try:
+                    speech = await voice.synthesize(sentence.text)
+                except VoiceError as exc:
+                    logger.warning("Voice failed: %s", exc)
+                    failed = True
+                    await send(VoiceErrorMessage(detail=str(exc)))
+                    continue
+                await send(
+                    AudioMessage(
+                        index=sentence.index,
+                        duration=speech.duration,
+                        wav_base64=base64.b64encode(speech.wav).decode("ascii"),
+                    )
+                )
 
         try:
             await send_status()
@@ -147,13 +202,31 @@ def create_app(
                 if isinstance(incoming, CheckStatus):
                     await send_status()
                     continue
+                speaking = incoming.speak and voice.check().state == "ready"
+                sentences: asyncio.Queue[SentenceMessage | None] = asyncio.Queue()
+                speaker = asyncio.create_task(speak(sentences)) if speaking else None
+                done: DoneMessage | None = None
+                failure: BrainError | None = None
                 try:
                     async for message in session.reply(incoming.text):
+                        if isinstance(message, DoneMessage):
+                            done = message  # held back until her voice has caught up
+                            continue
                         await send(message)
+                        if speaker and isinstance(message, SentenceMessage):
+                            sentences.put_nowait(message)
                 except BrainError as exc:
                     logger.warning("Chat reply failed: %s", exc)
-                    await send(ErrorMessage(detail=str(exc)))
+                    failure = exc
+                finally:
+                    if speaker:
+                        sentences.put_nowait(None)
+                        await speaker
+                if failure:
+                    await send(ErrorMessage(detail=str(failure)))
                     await send_status()
+                elif done:
+                    await send(done)
         except WebSocketDisconnect:
             pass
         except Exception as exc:
