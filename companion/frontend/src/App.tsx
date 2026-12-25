@@ -11,7 +11,9 @@ import { GestureLegend } from './components/GestureLegend';
 import { VisionPanel } from './components/VisionPanel';
 import { theme } from './theme';
 import { MicRecorder, type Recording } from './voice/MicRecorder';
+import { MicStream } from './voice/MicStream';
 import { ReplyVoice } from './voice/ReplyVoice';
+import { useHandsFree } from './voice/useHandsFree';
 import { usePushToTalk } from './voice/usePushToTalk';
 import { VoicePlayer } from './voice/VoicePlayer';
 import type { GestureEvent, VisionUpdate } from './vision/types';
@@ -48,6 +50,7 @@ export function App() {
     (info: ModelInfo | null) => {
       setModelInfo(info);
       stageRef.current?.setVoiceLevel(() => player.level());
+      stageRef.current?.setVoiceShape(() => player.shape());
     },
     [player],
   );
@@ -55,7 +58,7 @@ export function App() {
   const chat = useChatSocket({
     onThinking: () => stageRef.current?.setThinking(true),
     onSentence: (index, text, emotion) => replyVoice.sentence(index, text, emotion),
-    onAudio: (index, wav) => replyVoice.audio(index, wav),
+    onAudio: (index, wav, _duration, mouth) => replyVoice.audio(index, wav, mouth),
     onVoiceError: () => replyVoice.voiceFailed(),
     // A finished reply keeps playing its queued sentences; only a failed one stops her thinking.
     onReplyEnd: () => stageRef.current?.setThinking(false),
@@ -65,7 +68,7 @@ export function App() {
     },
   });
   const voiceReady = chat.chat.voice?.state === 'ready';
-  const { send, sendRecording } = chat;
+  const { send, sendRecording, interrupt } = chat;
   const handleSend = useCallback(
     (text: string) => {
       const speak = voiceOn && voiceReady;
@@ -84,9 +87,10 @@ export function App() {
     chat.chat.status?.state === 'ready' &&
     chat.chat.hearing?.state === 'ready' &&
     !chat.chat.busy;
+  const [handsFreeOn, setHandsFreeOn] = useState(false);
   const talk = usePushToTalk({
     recorder,
-    enabled: canTalk,
+    enabled: canTalk && !handsFreeOn,
     onStart: () => {
       player.unlock(); // pressing is a user gesture, so her reply's audio may play later
       replyVoice.stop();
@@ -101,6 +105,39 @@ export function App() {
     },
     onCancel: () => stageRef.current?.setListening(false),
   });
+
+  // Hands-free: the microphone stays open and she notices when you start and stop talking.
+  const mic = useMemo(() => new MicStream(), []);
+  const handsFreeReady =
+    chat.connection === 'open' && chat.chat.status?.state === 'ready' && chat.chat.hearing?.state === 'ready';
+  const handsFree = useHandsFree({
+    mic,
+    enabled: handsFreeOn && handsFreeReady,
+    herLevel: () => player.level(),
+    onSpeechStart: () => {
+      // Talking over her stops her. The backend keeps only what you heard of her reply.
+      if (replyVoice.speaking()) {
+        interrupt(replyVoice.spoken());
+        replyVoice.stop();
+      }
+      stageRef.current?.setListening(true);
+    },
+    onUtterance: (recording: Recording) => {
+      stageRef.current?.setListening(false);
+      const speak = voiceOn && voiceReady;
+      replyVoice.begin(speak);
+      sendRecording(recording.base64, recording.mime, speak, true);
+    },
+    onDiscard: () => stageRef.current?.setListening(false),
+  });
+  const handleHandsFreeChange = useCallback(
+    (on: boolean) => {
+      // The switch is a click, which lets her replies play sound later.
+      if (on) player.unlock();
+      setHandsFreeOn(on);
+    },
+    [player],
+  );
 
   return (
     <ThemeProvider theme={theme}>
@@ -142,6 +179,8 @@ export function App() {
               talk={talk}
               onTalkPress={talk.press}
               onTalkRelease={talk.release}
+              handsFree={{ on: handsFreeOn, ...handsFree }}
+              onHandsFreeChange={handleHandsFreeChange}
             />
             <VisionPanel connection={vision.connection} latest={vision.latest} recentEvents={vision.recentEvents} />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />

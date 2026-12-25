@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -27,9 +28,13 @@ from chat.protocol import (
     DoneMessage,
     ErrorMessage,
     HeardMessage,
+    Interrupt,
+    InterruptedMessage,
     MAX_MESSAGE_CHARS,
+    NotHeardMessage,
     SentenceMessage,
     ServerMessage,
+    UserMessage,
     VoiceErrorMessage,
     VoiceMessage,
     client_message,
@@ -208,6 +213,7 @@ def create_app(
                         index=sentence.index,
                         duration=speech.duration,
                         wav_base64=base64.b64encode(speech.wav).decode("ascii"),
+                        visemes=speech.visemes,
                     )
                 )
 
@@ -229,10 +235,14 @@ def create_app(
             except BrainError as exc:
                 logger.warning("Chat reply failed: %s", exc)
                 failure = exc
-            finally:
+            except asyncio.CancelledError:
+                # Interrupted: stop her voice too, without waiting for the sentence it is on.
                 if speaker:
-                    sentences.put_nowait(None)
-                    await speaker
+                    speaker.cancel()
+                raise
+            if speaker:
+                sentences.put_nowait(None)
+                await speaker
             if failure:
                 await send(ErrorMessage(detail=str(failure)))
                 await send_status()
@@ -240,7 +250,12 @@ def create_app(
                 await send(done)
 
         async def listen(recording: VoiceMessage) -> str | None:
-            """Your words from a push-to-talk recording, or None (after telling you why) if there are none."""
+            """Your words from a recording, or None (after saying why, unless it was just noise)."""
+
+            async def nothing(detail: str) -> None:
+                # Hands-free hears coughs, music and her own voice; those are skipped quietly.
+                await send(NotHeardMessage() if recording.hands_free else ErrorMessage(detail=detail))
+
             try:
                 audio = base64.b64decode(recording.audio_base64, validate=True)
             except (binascii.Error, ValueError):
@@ -254,11 +269,60 @@ def create_app(
                 await send_status()
                 return None
             if not text:
-                await send(ErrorMessage(detail=NOT_HEARD))
+                await nothing(NOT_HEARD)
+                return None
+            if recording.hands_free and session.sounds_like_her(text):
+                logger.info("Ignored her own voice coming back through the microphone: %r", text)
+                await nothing(NOT_HEARD)
                 return None
             text = text[:MAX_MESSAGE_CHARS]
             await send(HeardMessage(text=text))
             return text
+
+        async def handle(incoming: UserMessage | VoiceMessage) -> None:
+            try:
+                if isinstance(incoming, VoiceMessage):
+                    text = await listen(incoming)
+                    if text is None:
+                        return
+                else:
+                    text = incoming.text
+                await respond(text, incoming.speak)
+            except asyncio.CancelledError:
+                raise
+            except WebSocketDisconnect:
+                pass
+            except Exception as exc:
+                logger.error("Unexpected error in a chat reply: %s", exc, exc_info=True)
+                await send(ErrorMessage(detail="Something went wrong on the server. Check the backend log."))
+
+        reply_task: asyncio.Task[None] | None = None
+        memory_task: asyncio.Task[bool] | None = None
+
+        async def cancel(task: asyncio.Task | None) -> bool:
+            """Cancel a task and wait for it to wind down. True if it was still running."""
+            if task is None or task.done():
+                return False
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            return True
+
+        async def interrupt(spoken: int | None) -> None:
+            if await cancel(reply_task):
+                session.interrupted(spoken)
+                await send(InterruptedMessage())
+            else:
+                # Her reply was already written; you cut off the audio still playing.
+                session.interrupted(spoken)
+
+        def after_reply(task: asyncio.Task[None]) -> None:
+            # Between replies, fold older messages into her memory notes (in the background).
+            nonlocal memory_task
+            if task.cancelled() or not session.needs_memory_update():
+                return
+            if memory_task is None or memory_task.done():
+                memory_task = asyncio.create_task(session.update_memory())
 
         try:
             await send_status()
@@ -277,13 +341,15 @@ def create_app(
                 if isinstance(incoming, CheckStatus):
                     await send_status()
                     continue
-                if isinstance(incoming, VoiceMessage):
-                    text = await listen(incoming)
-                    if text is None:
-                        continue
-                else:
-                    text = incoming.text
-                await respond(text, incoming.speak)
+                if isinstance(incoming, Interrupt):
+                    await interrupt(incoming.spoken)
+                    continue
+                # A new message ends the reply before it, and her note-taking waits.
+                if reply_task and not reply_task.done():
+                    await interrupt(None)
+                await cancel(memory_task)
+                reply_task = asyncio.create_task(handle(incoming))
+                reply_task.add_done_callback(after_reply)
         except WebSocketDisconnect:
             pass
         except Exception as exc:
@@ -292,6 +358,10 @@ def create_app(
                 await send(ErrorMessage(detail="Something went wrong on the server. Check the backend log."))
             except Exception:  # the socket may already be gone
                 pass
+        finally:
+            for task in (reply_task, memory_task):
+                if task and not task.done():
+                    task.cancel()
 
     return app
 

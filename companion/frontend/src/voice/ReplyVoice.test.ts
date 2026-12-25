@@ -19,6 +19,12 @@ class FakePlayer implements PlayerLike {
   level(): number {
     return 0;
   }
+  playing(): boolean {
+    return this.started.length > 0;
+  }
+  shape(): null {
+    return null;
+  }
 }
 
 function setup() {
@@ -82,5 +88,30 @@ describe('ReplyVoice', () => {
     voice.begin(true);
     voice.begin(true);
     expect(player.stops).toBe(2);
+  });
+
+  it('counts how many sentences you heard, and is speaking while audio plays', async () => {
+    const { player, voice } = setup();
+    voice.begin(true);
+    voice.sentence(0, 'One.', null);
+    voice.sentence(1, 'Two.', null);
+    voice.audio(0, 'wav');
+    voice.audio(1, 'wav');
+    await flush();
+    player.started[0](1);
+    expect(voice.spoken()).toBe(1);
+    expect(voice.speaking()).toBe(true);
+  });
+
+  it('after being stopped, ignores the rest of that reply', async () => {
+    const { say, player, voice } = setup();
+    voice.begin(true);
+    voice.stop();
+    voice.sentence(0, 'Stale.', null);
+    voice.audio(0, 'wav');
+    await flush();
+    expect(say).not.toHaveBeenCalled();
+    expect(player.started).toEqual([]);
+    expect(voice.speaking()).toBe(false);
   });
 });

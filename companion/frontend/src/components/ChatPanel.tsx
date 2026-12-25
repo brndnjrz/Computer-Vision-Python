@@ -6,6 +6,7 @@ import {
   CircularProgress,
   FormControlLabel,
   IconButton,
+  LinearProgress,
   Paper,
   Stack,
   SvgIcon,
@@ -19,6 +20,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import type { ChatEntry, ChatState } from '../chat/chatState';
 import { MAX_MESSAGE_CHARS } from '../chat/types';
 import type { ConnectionState } from '../vision/types';
+import type { HandsFreeState } from '../voice/useHandsFree';
 import type { TalkState } from '../voice/usePushToTalk';
 
 interface ChatPanelProps {
@@ -32,6 +34,9 @@ interface ChatPanelProps {
   talk: { state: TalkState; hint: string | null };
   onTalkPress: () => void;
   onTalkRelease: () => void;
+  /** Hands-free: switched on, what the microphone is doing, and how loud it hears you. */
+  handsFree: { on: boolean; state: HandsFreeState; error: string | null; level: number; threshold: number };
+  onHandsFreeChange: (on: boolean) => void;
 }
 
 interface ChipInfo {
@@ -65,6 +70,8 @@ export function ChatPanel({
   talk,
   onTalkPress,
   onTalkRelease,
+  handsFree,
+  onHandsFreeChange,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -75,6 +82,8 @@ export function ChatPanel({
   const hearingReady = chat.hearing?.state === 'ready';
   const canTalk = ready && hearingReady && !chat.busy;
   const talking = talk.state !== 'idle';
+  const canHandsFree = ready && hearingReady;
+  const pushToTalk = hearingReady && !handsFree.on;
 
   useEffect(() => {
     const list = listRef.current;
@@ -161,7 +170,7 @@ export function ChatPanel({
           onKeyDown={handleKey}
           inputProps={{ 'aria-label': 'Message' }}
         />
-        {hearingReady && (
+        {pushToTalk && (
           <Tooltip title={talking ? 'Let go to send' : 'Hold to talk (or hold Space)'}>
             <span>
               <IconButton
@@ -192,7 +201,7 @@ export function ChatPanel({
           Send
         </Button>
       </Box>
-      {hearingReady && (
+      {pushToTalk && (
         <Typography
           variant="caption"
           display="block"
@@ -205,7 +214,71 @@ export function ChatPanel({
             : (talk.hint ?? 'Hold the mic button, or hold Space when you are not typing, to talk.')}
         </Typography>
       )}
+      {hearingReady && (
+        <HandsFreeControls handsFree={handsFree} disabled={!canHandsFree} onChange={onHandsFreeChange} />
+      )}
     </Paper>
+  );
+}
+
+function handsFreeStatus({ state, error }: ChatPanelProps['handsFree']): string {
+  switch (state) {
+    case 'starting':
+      return 'Opening the microphone';
+    case 'waiting':
+      return 'Listening. Just talk, and talk over her to interrupt.';
+    case 'hearing':
+      return 'Hearing you';
+    case 'error':
+      return error ?? "The microphone couldn't start.";
+    default:
+      return 'Talk without holding anything. Headphones work best.';
+  }
+}
+
+/** The hands-free switch, what it is doing, and a meter of how loud the microphone hears you. */
+function HandsFreeControls({
+  handsFree,
+  disabled,
+  onChange,
+}: {
+  handsFree: ChatPanelProps['handsFree'];
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const listening = handsFree.on && (handsFree.state === 'waiting' || handsFree.state === 'hearing');
+  const loudEnough = handsFree.level > handsFree.threshold;
+  // Full scale is twice the speech threshold, so the bar is half full where speech starts to count.
+  const meter = Math.min(100, (handsFree.level / Math.max(handsFree.threshold * 2, 1e-6)) * 100);
+  return (
+    <Box mt={1}>
+      <Stack direction="row" alignItems="center" spacing={1}>
+        <FormControlLabel
+          sx={{ mr: 0 }}
+          control={
+            <Switch size="small" checked={handsFree.on} disabled={disabled} onChange={(_, on) => onChange(on)} />
+          }
+          label={<Typography variant="caption">Hands-free</Typography>}
+        />
+        <Typography
+          variant="caption"
+          role="status"
+          color={handsFree.state === 'error' ? 'warning.main' : handsFree.state === 'hearing' ? 'success.main' : 'text.secondary'}
+          sx={{ flex: 1 }}
+        >
+          {handsFreeStatus(handsFree)}
+        </Typography>
+      </Stack>
+      {listening && (
+        <LinearProgress
+          variant="determinate"
+          value={meter}
+          color={loudEnough ? 'success' : 'inherit'}
+          aria-label="Microphone level"
+          sx={{ mt: 0.5, height: 4, borderRadius: 2, opacity: 0.8 }}
+        />
+      )}
+    </Box>
   );
 }
 

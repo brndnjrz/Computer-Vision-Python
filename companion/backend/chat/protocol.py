@@ -34,6 +34,15 @@ class VoiceMessage(BaseModel):
     audio_base64: str = Field(min_length=1, max_length=MAX_RECORDING_BASE64)
     mime: str = Field(default="audio/webm", max_length=100)
     speak: bool = True
+    # Hands-free: she noticed you talking by herself. Hearing nothing is then not an error, just noise.
+    hands_free: bool = False
+
+
+class Interrupt(BaseModel):
+    """You started talking over her. `spoken` is how many of her sentences had started playing."""
+
+    type: Literal["interrupt"] = "interrupt"
+    spoken: int | None = Field(default=None, ge=0)
 
 
 class CheckStatus(BaseModel):
@@ -42,7 +51,7 @@ class CheckStatus(BaseModel):
     type: Literal["check_status"] = "check_status"
 
 
-ClientMessage = Annotated[UserMessage | VoiceMessage | CheckStatus, Field(discriminator="type")]
+ClientMessage = Annotated[UserMessage | VoiceMessage | Interrupt | CheckStatus, Field(discriminator="type")]
 client_message = TypeAdapter(ClientMessage)
 
 
@@ -64,6 +73,18 @@ class HeardMessage(BaseModel):
 
     type: Literal["heard"] = "heard"
     text: str
+
+
+class NotHeardMessage(BaseModel):
+    """Hands-free picked up sound but no words for her (a cough, music, her own voice). Ignore it."""
+
+    type: Literal["not_heard"] = "not_heard"
+
+
+class InterruptedMessage(BaseModel):
+    """Her reply was stopped because you talked over her. Nothing more comes for it."""
+
+    type: Literal["interrupted"] = "interrupted"
 
 
 class ThinkingMessage(BaseModel):
@@ -88,6 +109,9 @@ class AudioMessage(BaseModel):
     index: int
     duration: float
     wav_base64: str
+    # Her mouth shapes in step with the audio (rows of aa, ih, ou, ee, oh at 0-100), if known yet.
+    visemes: list[list[int]] | None = None
+    viseme_fps: int = 50
 
 
 class VoiceErrorMessage(BaseModel):
@@ -110,6 +134,8 @@ class ErrorMessage(BaseModel):
 ServerMessage = (
     ChatStatusMessage
     | HeardMessage
+    | NotHeardMessage
+    | InterruptedMessage
     | ThinkingMessage
     | SentenceMessage
     | AudioMessage

@@ -5,7 +5,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { GestureName, Point2D } from '../vision/types';
 import { Animator } from './Animator';
-import { blendBlinkWithEmotions, describeModel, type ModelInfo, repairEmptyEmotions } from './expressions';
+import {
+  addSpeakingFaces,
+  blendBlinkWithEmotions,
+  describeModel,
+  type ModelInfo,
+  type MouthShape,
+  repairEmptyEmotions,
+} from './expressions';
 import { type BodyHeights, type Framing, fitDistance, framingBox, measureBody } from './framing';
 import { REACTIONS } from './reactions';
 
@@ -31,6 +38,7 @@ export class CharacterStage {
   private body: { heights: BodyHeights; center: THREE.Vector3 } | null = null;
   private framing: Framing = 'upper';
   private voiceLevel: () => number = () => 0;
+  private voiceShape: () => MouthShape | null = () => null;
   private disposed = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -88,6 +96,7 @@ export class CharacterStage {
     });
     const repaired = repairEmptyEmotions(vrm);
     blendBlinkWithEmotions(vrm);
+    addSpeakingFaces(vrm);
 
     this.removeModel();
     this.vrm = vrm;
@@ -95,6 +104,7 @@ export class CharacterStage {
     this.body = measureBody(vrm);
     this.animator = new Animator(vrm, this.camera);
     this.animator.setVoiceLevel(this.voiceLevel);
+    this.animator.setVoiceShape(this.voiceShape);
     this.applyFraming();
 
     return describeModel(vrm, repaired, WANTED_EXPRESSIONS);
@@ -134,6 +144,11 @@ export class CharacterStage {
   setVoiceLevel(source: () => number): void {
     this.voiceLevel = source;
     this.animator?.setVoiceLevel(source);
+  }
+
+  setVoiceShape(source: () => MouthShape | null): void {
+    this.voiceShape = source;
+    this.animator?.setVoiceShape(source);
   }
 
   stopSpeaking(): void {

@@ -113,4 +113,28 @@ describe('chatReducer', () => {
   it('keeps the speech recognition status', () => {
     expect(run(ready).hearing?.state).toBe('ready');
   });
+
+  it('quietly drops a hands-free recording with no words', () => {
+    const state = run(ready, { kind: 'sentRecording' }, { kind: 'server', message: { type: 'not_heard' } });
+    expect(state.entries).toEqual([]);
+    expect(state.busy).toBe(false);
+  });
+
+  it('closes her reply when you talk over her, even if your next message is already on its way', () => {
+    const state = run(
+      ready,
+      { kind: 'sent', text: 'tell me a story' },
+      { kind: 'server', message: { type: 'thinking' } },
+      { kind: 'server', message: { type: 'sentence', index: 0, text: 'Once upon a time.', emotion: null } },
+      { kind: 'sentRecording' },
+      { kind: 'server', message: { type: 'interrupted' } },
+    );
+    expect(state.entries[1]).toMatchObject({ role: 'companion', pending: false });
+    expect(state.busy).toBe(true); // still hearing your new message
+    const next = chatReducer(chatReducer(state, { kind: 'server', message: { type: 'heard', text: 'wait' } }), {
+      kind: 'server',
+      message: { type: 'thinking' },
+    });
+    expect(next.entries.map((e) => e.role)).toEqual(['user', 'companion', 'user', 'companion']);
+  });
 });

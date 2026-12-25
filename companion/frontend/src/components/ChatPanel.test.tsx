@@ -13,13 +13,17 @@ const ready: ChatState = {
 };
 
 const IDLE_TALK = { state: 'idle' as const, hint: null };
+type HandsFreeProp = Parameters<typeof ChatPanel>[0]['handsFree'];
+const HANDS_FREE_OFF: HandsFreeProp = { on: false, state: 'off', error: null, level: 0, threshold: 0.012 };
 
 function renderPanel(
   chat: ChatState,
   connection: 'connecting' | 'open' | 'closed' = 'open',
   voiceOn = true,
   talk: { state: 'idle' | 'starting' | 'recording'; hint: string | null } = IDLE_TALK,
+  handsFree: HandsFreeProp = HANDS_FREE_OFF,
 ) {
+  const onHandsFreeChange = vi.fn();
   const onSend = vi.fn();
   const onRecheck = vi.fn();
   const onVoiceChange = vi.fn();
@@ -36,9 +40,11 @@ function renderPanel(
       talk={talk}
       onTalkPress={onTalkPress}
       onTalkRelease={onTalkRelease}
+      handsFree={handsFree}
+      onHandsFreeChange={onHandsFreeChange}
     />,
   );
-  return { onSend, onRecheck, onVoiceChange, onTalkPress, onTalkRelease };
+  return { onSend, onRecheck, onVoiceChange, onTalkPress, onTalkRelease, onHandsFreeChange };
 }
 
 describe('ChatPanel', () => {
@@ -158,5 +164,28 @@ describe('ChatPanel', () => {
   it('shows your recording as "hearing you" until the words come back', () => {
     renderPanel({ ...ready, busy: true, entries: [{ id: 1, role: 'user', text: '', transcribing: true }] });
     expect(screen.getByLabelText('Turning your recording into text')).toBeInTheDocument();
+  });
+
+  it('turns hands-free on', async () => {
+    const { onHandsFreeChange } = renderPanel(ready);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Hands-free' }));
+    expect(onHandsFreeChange).toHaveBeenCalledWith(true);
+  });
+
+  it('while hands-free listens, shows the mic level and hides push-to-talk', () => {
+    renderPanel(ready, 'open', true, IDLE_TALK, { on: true, state: 'waiting', error: null, level: 0.03, threshold: 0.012 });
+    expect(screen.getByText(/Listening. Just talk/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Microphone level')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hold to talk' })).not.toBeInTheDocument();
+  });
+
+  it('says when hands-free is hearing you', () => {
+    renderPanel(ready, 'open', true, IDLE_TALK, { on: true, state: 'hearing', error: null, level: 0.1, threshold: 0.012 });
+    expect(screen.getByText('Hearing you')).toBeInTheDocument();
+  });
+
+  it('explains a hands-free microphone problem', () => {
+    renderPanel(ready, 'open', true, IDLE_TALK, { on: true, state: 'error', error: 'Microphone access is blocked.', level: 0, threshold: 0.012 });
+    expect(screen.getByText('Microphone access is blocked.')).toBeInTheDocument();
   });
 });
