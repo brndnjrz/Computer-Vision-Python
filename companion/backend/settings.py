@@ -30,6 +30,11 @@ class Settings(BaseModel):
     # so labels are swapped by default. Set SWAP_HANDEDNESS=false if your camera reports them correctly.
     swap_handedness: bool = True
 
+    # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=llama3.2:3b etc. picks another one.
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "llama3.2"
+    companion_name: str = "Nova"
+
     @classmethod
     def from_env(cls) -> Settings:
         """Build settings, letting env vars such as CAMERA_INDEX=1 override the defaults."""

@@ -47,11 +47,12 @@ $B -b models/character_v6.blend --python scripts/customize_physics.py -- models/
 $B -b models/character_v7.blend --python scripts/customize_hair.py -- textures/original/Hair_Diffuse.png \
     textures/customized/Hair_Diffuse_v8.png renders/v8/hair_mask.png models/character_v8.blend --tone soft-white --onto-current
 $B -b models/character_v8.blend --python scripts/customize_bob.py -- textures/original/Hair_Diffuse.png models/character_v9.blend
+$B -b models/character_v9.blend --python scripts/customize_silhouette.py -- models/character_v10.blend --sleeve 0.2 --hem 0.3
 
 # Export, validate, review
-$B -b models/character_v9.blend --python scripts/export_vrm.py -- models/character_v9.vrm
+$B -b models/character_v10.blend --python scripts/export_vrm.py -- models/character_v10.vrm
 $B -b models/character_v5.blend --python scripts/render_expressions.py -- renders/v5/expressions
-(cd ../companion/frontend && node scripts/check-vrm.mjs ../../avatar-customization/models/character_v9.vrm)
+(cd ../companion/frontend && node scripts/check-vrm.mjs ../../avatar-customization/models/character_v10.vrm)
 $B -b models/character_v2.blend --python scripts/export_vrm.py -- models/character_v2.vrm
 python3 -I scripts/inspect_vrm_file.py models/character_v2.vrm docs/vrm_v2_summary.json
 python3 -I scripts/compare_vrm.py docs/vrm_v1_summary.json docs/vrm_v2_summary.json

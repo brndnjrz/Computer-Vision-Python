@@ -6,6 +6,9 @@ built in phases (see [ROADMAP.md](ROADMAP.md)).
 **Phase 1 (current): gesture companion.** Show a hand sign to the camera and she reacts.
 Wave and she waves back. Give a thumbs up and she smiles and nods. Her eyes and head follow your hand.
 
+**Phase 3a (in progress): text chat.** Type to her in the Chat panel. A local AI model (through
+Ollama) writes her replies, and her face follows the emotion of each sentence. Nothing leaves your Mac.
+
 ## How it fits together
 
 ```
@@ -19,8 +22,12 @@ Webcam -> backend (Python)                          -> frontend (browser)
   Recognizer, and turns its per-frame guesses into clean events (`wave`, `thumbs_up`, ...).
   Results stream to the browser over the WebSocket at `/ws/vision`. A live camera preview
   with landmarks drawn on it is at `/api/video`.
+- **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
+  personality and emotion tags, `sentences.py` splits the streamed reply into tagged sentences.
+  Replies stream to the browser over the WebSocket at `/ws/chat`.
 - **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code, and
-  `src/character/reactions.ts` is where each reaction's pose lives.
+  `src/character/reactions.ts` is where each reaction's pose lives. `src/chat/` and
+  `src/components/ChatPanel.tsx` are the chat.
 
 ## One-time setup
 
@@ -50,6 +57,15 @@ npm install
 
 **Character model:** save a `.vrm` file as `frontend/public/models/character.vrm`.
 VRoid Studio (free) lets you design your own. You can also pick a file in the app instead.
+
+**Chat model (Phase 3):** install [Ollama](https://ollama.com), then download a model:
+
+```bash
+ollama pull llama3.2   # about 2 GB; run it again later to update the model
+```
+
+The Ollama app (or `ollama serve`) must be running while you chat. To use another model, start
+the backend with `OLLAMA_MODEL=<name>`. Her name comes from `COMPANION_NAME` (default: Nova).
 
 ## Running it
 
@@ -83,6 +99,16 @@ came out reversed on the mirrored webcam feed. If yours come out wrong, turn tha
 
 Other settings (`FRAME_WIDTH`, `FRAME_HEIGHT`, `MAX_HANDS`, `JPEG_QUALITY`, `MODEL_PATH`)
 work the same way. See `backend/settings.py`.
+
+## Chatting with her
+
+Type in the **Chat** panel and press Enter (Shift+Enter for a new line). While the model is writing
+she looks up and to the side with her Thinking face. Then each sentence of her reply appears with
+its own expression, and she nods as each one starts. If Ollama isn't running or the model isn't
+downloaded, the panel says what to run; press **Check again** afterwards.
+
+The first reply after starting Ollama is slower, because the model has to load into memory first.
+After that it stays loaded for 30 minutes.
 
 ## Viewing her
 

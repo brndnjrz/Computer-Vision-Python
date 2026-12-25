@@ -1,7 +1,19 @@
 # Changelog
 
+## 2026-12-24: v10 (Phase 6, sleeker outline: shorter sleeves and back panel)
+Built from v9 by `scripts/customize_silhouette.py --sleeve 0.2 --hem 0.3`. Output: `models/character_v10.blend`, `models/character_v10.vrm` (SHA-256 `8a925d78...76e9a`). This is the current final model. Approved: the "strong" variant, picked from a moderate/strong comparison (moderate was sleeves 0.35, panel 0.42).
+- Method: the physics bone chains that carry the flaps and panel are shortened, and each vertex moves by its own blend of those bones, so the cloth pulls up toward the arm or waist. No geometry deleted or added (13,333 vertices before and after; 2,870 moved). Trim, corner ornaments, weights, shape keys and spring groups are kept. The printed pattern on the shortened parts is compressed to match.
+- Sleeve flaps: `+SleeveB_R_A31-33`, `+SleeveB_R_A41-43`, `+SleeveB_L_A21-23` scaled to 20% of their length (about 9 cm of drop instead of 47 cm).
+- Back panel: `+HemB_*_B02-04` and `+HemB_*_C12-14` scaled to 30%. The first bone at the waist is unchanged. The panel now ends just below the hips instead of at the shins.
+- 21 bone rest positions moved to match. Bone orientations are unchanged (checked by the script), and no humanoid bone moved (the script refuses otherwise).
+- Verified:
+  - Renders: `renders/v10/` and `renders/v10/expressions/`.
+  - `compare_vrm.py` v9 vs v10: no structural differences.
+  - `check-vrm.mjs`: all expressions as in v9, no face shape stuck on, collider penetration 0. Swing is calmer: sleeves at most 0.135 m (was 0.311), back panel at most 0.20 m (was 0.334).
+- Installed in the app: `companion/frontend/public/models/character.vrm` (the app was running v9, not v7 as the notes said; v9 is backed up beside it as `character.backup-2026-12-24-v9.vrm`).
+
 ## 2026-12-24: v9 (Phase 6, chin-length bob)
-Built from v8 by `scripts/customize_bob.py`. Output: `models/character_v9.blend`, `models/character_v9.vrm`. This is the current final model. Approved: "make shorter hairstyle like a bob haircut".
+Built from v8 by `scripts/customize_bob.py`. Output: `models/character_v9.blend`, `models/character_v9.vrm`. Approved: "make shorter hairstyle like a bob haircut".
 - Braid removed: 1,171 faces, including its ribbon and tassel (the pieces driven by braid bones `+HairB_L_B02` and below). The braid bones are kept; they now carry no mesh.
 - The remaining hair pieces (1,799 faces) are cut along a plane just under the chin: 1.557 m at the front, rising to 1.587 m at the back (a slight A-line). Everything below is removed. Only hair pieces are cut. Hair is found the same way as in Phase 1, against the original texture.
 - The last 5 cm of each cut end curl in toward the head, by up to 1 cm (231 vertices), so the ends turn under.
