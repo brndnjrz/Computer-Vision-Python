@@ -12,15 +12,22 @@ export interface ChatHandlers {
   /** She started on a reply. */
   onThinking?: () => void;
   /** One finished sentence of her reply. */
-  onSentence?: (text: string, emotion: string | null) => void;
+  onSentence?: (index: number, text: string, emotion: string | null) => void;
+  /** Her voice for sentence `index` (base64 WAV). */
+  onAudio?: (index: number, wavBase64: string, duration: number) => void;
+  /** Her voice failed for the rest of this reply. */
+  onVoiceError?: () => void;
   /** Her reply finished, or failed. */
   onReplyEnd?: () => void;
+  /** The connection dropped. */
+  onDisconnect?: () => void;
 }
 
 export interface ChatSocket {
   connection: ConnectionState;
   chat: ChatState;
-  send: (text: string) => void;
+  /** Send a message. `speak` false keeps her quiet for this reply. */
+  send: (text: string, speak?: boolean) => void;
   recheck: () => void;
 }
 
@@ -66,7 +73,9 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
         }
         dispatch({ kind: 'server', message });
         if (message.type === 'thinking') handlersRef.current.onThinking?.();
-        if (message.type === 'sentence') handlersRef.current.onSentence?.(message.text, message.emotion);
+        if (message.type === 'sentence') handlersRef.current.onSentence?.(message.index, message.text, message.emotion);
+        if (message.type === 'audio') handlersRef.current.onAudio?.(message.index, message.wav_base64, message.duration);
+        if (message.type === 'voice_error') handlersRef.current.onVoiceError?.();
         if (message.type === 'done' || message.type === 'error') handlersRef.current.onReplyEnd?.();
       };
 
@@ -75,6 +84,7 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
         socketRef.current = null;
         dispatch({ kind: 'disconnected' });
         handlersRef.current.onReplyEnd?.();
+        handlersRef.current.onDisconnect?.();
         setConnection('closed');
         retryTimer = setTimeout(connect, retryDelay);
         retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
@@ -98,10 +108,10 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
   }, []);
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, speak = true) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      if (post({ type: 'user_message', text: trimmed })) {
+      if (post({ type: 'user_message', text: trimmed, speak })) {
         dispatch({ kind: 'sent', text: trimmed });
       } else {
         dispatch({ kind: 'server', message: { type: 'error', detail: NOT_SENT } });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GestureName } from '../vision/types';
-import { attentionFromPalm, idlePose, targetPose } from './Animator';
+import { attentionFromPalm, idlePose, mouthOpenness, targetPose } from './Animator';
 import { AS_AUTHORED, ATTENTIVE_FACE, RESTING_FACE, SPOKEN_EMOTION, THINKING_FACE } from './liveliness';
 import { REACTIONS } from './reactions';
 
@@ -104,6 +104,25 @@ describe('idlePose', () => {
     for (let t = 0; t < 120; t += 0.37) {
       for (const v of idlePose(t).bones.head!) expect(Math.abs(v)).toBeLessThan(0.07);
     }
+  });
+});
+
+describe('mouthOpenness', () => {
+  it('stays closed for near-silence, opens with loudness, and never gapes', () => {
+    expect(mouthOpenness(0)).toBe(0);
+    expect(mouthOpenness(0.01)).toBe(0);
+    expect(mouthOpenness(0.06)).toBeGreaterThan(0.25);
+    expect(mouthOpenness(0.12)).toBeGreaterThan(mouthOpenness(0.06));
+    expect(mouthOpenness(1)).toBeLessThanOrEqual(0.85);
+  });
+});
+
+describe('emphasis nods', () => {
+  it('nods a little on a stressed word while talking', () => {
+    const line = { emotion: null, t: 1, duration: 3 };
+    const calm = targetPose(2, null, CENTER, { line, sinceEmphasis: 5 });
+    const stressed = targetPose(2, null, CENTER, { line, sinceEmphasis: 0.2 });
+    expect(stressed.bones.head![0]).toBeGreaterThan(calm.bones.head![0] + 0.02);
   });
 });
 

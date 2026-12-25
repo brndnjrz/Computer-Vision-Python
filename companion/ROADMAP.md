@@ -35,20 +35,21 @@ You talk to her and she talks back. Everything runs on your Mac: the chat model 
 voice with Kokoro. Nothing leaves the machine once the models are downloaded. The chat model sits
 behind one small interface (`backend/chat/brain.py`), so swapping it is a setting.
 
-### Phase 3a: Text chat with her brain (current)
+### Phase 3a: Text chat with her brain (done)
 - [x] Backend talks to Ollama and streams the reply, split into sentences as they arrive.
 - [x] Personality in a system prompt; each sentence starts with an emotion tag such as `[Amused]`.
       Missing or unknown tags fall back to a neutral face instead of breaking anything.
 - [x] Chat panel in the app. Her face changes sentence by sentence; while the model is writing she
       glances up and to the side with the Thinking face.
 - Done when: you type a message and her first sentence appears within about a second, with a matching face.
-  (Code and tests are in; this still needs checking against the real `llama3.2` in the running app.)
 
-### Phase 3b: Her voice
-- Kokoro speaks each sentence as soon as it is complete, while the rest is still being written.
-- Simple lip-sync: her mouth (`aa`) opens with the loudness of the audio.
-- Speaking state: small nods and brow raises while she talks.
+### Phase 3b: Her voice (current)
+- [x] Kokoro speaks each sentence as soon as it is complete, while the rest is still being written.
+- [x] Simple lip-sync: her mouth (`aa`) opens with the loudness of the audio.
+- [x] Speaking state: each sentence's face starts with its audio; small nods on stressed words.
+- [x] Voice switch in the Chat panel; text-only fallback when the voice isn't installed or fails.
 - Done when: she says her replies out loud, her mouth moves, and speech starts within about 1.5 s.
+  (Code and tests are in; this still needs checking with the real Kokoro model in the running app.)
 
 ### Phase 3c: Your voice (push-to-talk)
 - Hold a key or button to talk. faster-whisper turns it into text, which goes into the same chat.

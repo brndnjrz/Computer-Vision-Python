@@ -5,13 +5,27 @@ import { describe, expect, it, vi } from 'vitest';
 import { type ChatState, INITIAL_CHAT } from '../chat/chatState';
 import { ChatPanel } from './ChatPanel';
 
-const ready: ChatState = { ...INITIAL_CHAT, status: { state: 'ready', model: 'llama3.2', detail: null } };
+const ready: ChatState = {
+  ...INITIAL_CHAT,
+  status: { state: 'ready', model: 'llama3.2', detail: null },
+  voice: { state: 'ready', voice: 'af_heart', detail: null },
+};
 
-function renderPanel(chat: ChatState, connection: 'connecting' | 'open' | 'closed' = 'open') {
+function renderPanel(chat: ChatState, connection: 'connecting' | 'open' | 'closed' = 'open', voiceOn = true) {
   const onSend = vi.fn();
   const onRecheck = vi.fn();
-  render(<ChatPanel connection={connection} chat={chat} onSend={onSend} onRecheck={onRecheck} />);
-  return { onSend, onRecheck };
+  const onVoiceChange = vi.fn();
+  render(
+    <ChatPanel
+      connection={connection}
+      chat={chat}
+      onSend={onSend}
+      onRecheck={onRecheck}
+      voiceOn={voiceOn}
+      onVoiceChange={onVoiceChange}
+    />,
+  );
+  return { onSend, onRecheck, onVoiceChange };
 }
 
 describe('ChatPanel', () => {
@@ -66,6 +80,25 @@ describe('ChatPanel', () => {
     expect(screen.getByLabelText('Message')).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(onRecheck).toHaveBeenCalled();
+  });
+
+  it('turns her voice off and on', async () => {
+    const { onVoiceChange } = renderPanel(ready);
+    const toggle = screen.getByRole('checkbox', { name: 'Voice' });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(onVoiceChange).toHaveBeenCalledWith(false);
+  });
+
+  it('explains when her voice is not set up, and still lets you chat', () => {
+    renderPanel({
+      ...ready,
+      voice: { state: 'model_missing', voice: 'af_heart', detail: 'Run `uv run python scripts/download_voice.py`.' },
+    });
+    expect(screen.getByText(/text only/)).toBeInTheDocument();
+    expect(screen.getByText(/download_voice.py/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Voice' })).toBeDisabled();
+    expect(screen.getByLabelText('Message')).toBeEnabled();
   });
 
   it('says how to start the backend when it is unreachable', () => {

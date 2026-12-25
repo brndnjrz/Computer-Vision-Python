@@ -1,5 +1,5 @@
 import { Box, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { CharacterStage } from './character/CharacterStage';
 import { useChatSocket } from './chat/useChatSocket';
@@ -10,6 +10,8 @@ import { ExpressionPanel } from './components/ExpressionPanel';
 import { GestureLegend } from './components/GestureLegend';
 import { VisionPanel } from './components/VisionPanel';
 import { theme } from './theme';
+import { ReplyVoice } from './voice/ReplyVoice';
+import { VoicePlayer } from './voice/VoicePlayer';
 import type { GestureEvent, VisionUpdate } from './vision/types';
 import { useVisionSocket } from './vision/useVisionSocket';
 
@@ -32,12 +34,46 @@ export function App() {
   }, []);
 
   const vision = useVisionSocket({ onUpdate: handleUpdate, onEvent: handleEvent });
+
+  // Her voice: one player for the app, and a coordinator that times her face to the audio.
+  const player = useMemo(() => new VoicePlayer(), []);
+  const replyVoice = useMemo(
+    () => new ReplyVoice({ say: (text, emotion, duration) => stageRef.current?.say(text, emotion, duration) }, player),
+    [player],
+  );
+  const [voiceOn, setVoiceOn] = useState(true);
+  const handleModelLoaded = useCallback(
+    (info: ModelInfo | null) => {
+      setModelInfo(info);
+      stageRef.current?.setVoiceLevel(() => player.level());
+    },
+    [player],
+  );
+
   const chat = useChatSocket({
     onThinking: () => stageRef.current?.setThinking(true),
-    onSentence: (text, emotion) => stageRef.current?.say(text, emotion),
+    onSentence: (index, text, emotion) => replyVoice.sentence(index, text, emotion),
+    onAudio: (index, wav) => replyVoice.audio(index, wav),
+    onVoiceError: () => replyVoice.voiceFailed(),
     // A finished reply keeps playing its queued sentences; only a failed one stops her thinking.
     onReplyEnd: () => stageRef.current?.setThinking(false),
+    onDisconnect: () => {
+      replyVoice.stop();
+      stageRef.current?.stopSpeaking();
+    },
   });
+  const voiceReady = chat.chat.voice?.state === 'ready';
+  const { send } = chat;
+  const handleSend = useCallback(
+    (text: string) => {
+      const speak = voiceOn && voiceReady;
+      // Sending is a click or key press, which is when browsers allow sound to start.
+      if (speak) player.unlock();
+      replyVoice.begin(speak);
+      send(text, speak);
+    },
+    [voiceOn, voiceReady, player, replyVoice, send],
+  );
 
   return (
     <ThemeProvider theme={theme}>
@@ -52,7 +88,7 @@ export function App() {
       >
         {/* The character gets its own area, so the panels never cover her. */}
         <Box sx={{ position: 'relative', flex: 1, minWidth: 0 }}>
-          <CharacterView stageRef={stageRef} onModelLoaded={setModelInfo} />
+          <CharacterView stageRef={stageRef} onModelLoaded={handleModelLoaded} />
           <Button
             size="small"
             variant="outlined"
@@ -69,7 +105,14 @@ export function App() {
             spacing={2}
             sx={{ width: SIDEBAR_WIDTH, flexShrink: 0, p: 2, overflowY: 'auto', borderLeft: 1, borderColor: 'divider' }}
           >
-            <ChatPanel connection={chat.connection} chat={chat.chat} onSend={chat.send} onRecheck={chat.recheck} />
+            <ChatPanel
+              connection={chat.connection}
+              chat={chat.chat}
+              onSend={handleSend}
+              onRecheck={chat.recheck}
+              voiceOn={voiceOn}
+              onVoiceChange={setVoiceOn}
+            />
             <VisionPanel connection={vision.connection} latest={vision.latest} recentEvents={vision.recentEvents} />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />
             <GestureLegend />

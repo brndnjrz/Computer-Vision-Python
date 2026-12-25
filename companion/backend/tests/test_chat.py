@@ -19,6 +19,7 @@ from chat.sentences import Sentence, SentenceSplitter
 from main import create_app
 from settings import Settings
 from tests.test_api import FakeVision
+from tests.test_voice import FakeVoice
 
 
 def split(chunks: list[str]) -> list[Sentence]:
@@ -180,8 +181,13 @@ class FakeBrain:
             yield chunk
 
 
-def chat_client(brain: FakeBrain) -> TestClient:
-    app = create_app(Settings(companion_name="Nova"), vision_factory=FakeVision, brain_factory=lambda _: brain)
+def chat_client(brain: FakeBrain, voice: FakeVoice | None = None) -> TestClient:
+    app = create_app(
+        Settings(companion_name="Nova"),
+        vision_factory=FakeVision,
+        brain_factory=lambda _: brain,
+        voice_factory=lambda _: voice or FakeVoice(state="disabled"),
+    )
     return TestClient(app)
 
 
@@ -192,6 +198,7 @@ def test_chat_streams_sentences_with_emotions() -> None:
             "type": "status",
             "status": {"state": "ready", "model": "fake", "detail": None},
             "companion": "Nova",
+            "voice": {"state": "disabled", "voice": "fake", "detail": None},
         }
         ws.send_text(json.dumps({"type": "user_message", "text": "hello"}))
         assert ws.receive_json() == {"type": "thinking"}

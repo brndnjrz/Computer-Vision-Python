@@ -34,6 +34,21 @@ const LEAD_BONES = new Set<VRMHumanBoneName>(['head', 'neck']);
 const SCALED_BONES = new Set<VRMHumanBoneName>(['head', 'neck', 'spine', 'chest']);
 const PREVIEW_SECONDS = 1.5;
 const BLINK_ON_GAZE_JUMP = 0.5; // a big eye movement often comes with a blink
+// Mouth from voice loudness (RMS). Speech sits around 0.02-0.2; below the floor counts as closed.
+const MOUTH_FLOOR = 0.012;
+const MOUTH_GAIN = 7;
+const MOUTH_MAX = 0.85;
+const MOUTH_OPEN_SPEED = 30; // syllables are fast: the jaw follows within a few frames
+const MOUTH_CLOSE_SPEED = 16;
+// A sudden jump in loudness is a stressed word; she marks some of them with a small nod.
+const EMPHASIS_LEVEL = 0.09;
+const EMPHASIS_JUMP = 1.8;
+const EMPHASIS_MIN_GAP_S = 0.7;
+
+/** How open her mouth should be for this voice loudness. */
+export function mouthOpenness(level: number): number {
+  return Math.min(MOUTH_MAX, Math.max(0, (level - MOUTH_FLOOR) * MOUTH_GAIN));
+}
 
 export interface Attention {
   /** -1 (screen-left) to 1 (screen-right) */
@@ -80,6 +95,8 @@ export interface PoseContext {
   thinking?: boolean;
   /** The sentence of her reply she is on, if any. */
   line?: Line | null;
+  /** Seconds since she last stressed a word while talking. */
+  sinceEmphasis?: number;
 }
 
 const THINKING_HEAD: Rotation = [-0.05, 0, 0.06];
@@ -149,7 +166,8 @@ export function targetPose(
     expressions = { ...THINKING_FACE };
   } else if (!reacting && context.line) {
     const { emotion, t } = context.line;
-    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [nod(t), 0, 0]) };
+    const emphasis = context.sinceEmphasis === undefined ? 0 : nod(context.sinceEmphasis) * 0.6;
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [nod(t) + emphasis, 0, 0]) };
     expressions = emotion && emotion !== 'Neutral' ? { [emotion]: SPOKEN_EMOTION } : { ...RESTING_FACE };
   } else if (!reacting) {
     const action = context.idleAction ? IDLE_ACTIONS[context.idleAction.name].pose(context.idleAction.t) : null;
@@ -191,6 +209,10 @@ export class Animator {
   private preview: { name: string; until: number } | null = null;
   private thinking = false;
   private readonly speech = new SpeechQueue();
+  private voiceLevel: () => number = () => 0;
+  private mouth = 0;
+  private loudnessAverage = 0;
+  private lastEmphasisAt = -Infinity;
 
   constructor(
     private readonly vrm: VRM,
@@ -238,10 +260,18 @@ export class Animator {
     this.blinker.request(this.elapsed);
   }
 
-  /** Show one sentence of her reply. Sentences play one after another. */
-  say(text: string, emotion: string | null): void {
+  /**
+   * Show one sentence of her reply. Sentences play one after another. With her voice, `duration`
+   * is the length of its audio; without, she takes about as long as reading it.
+   */
+  say(text: string, emotion: string | null, duration?: number): void {
     this.setThinking(false);
-    this.speech.add(emotion, readingTime(text));
+    this.speech.add(emotion, duration ?? readingTime(text));
+  }
+
+  /** Where to read her voice's loudness each frame. Her mouth follows it. */
+  setVoiceLevel(source: () => number): void {
+    this.voiceLevel = source;
   }
 
   /** Stop the current reply, for example when the connection drops. */
@@ -265,6 +295,7 @@ export class Animator {
 
     const reacting = this.reaction !== null && this.isPlaying(this.reaction);
     const line = this.speech.update(this.elapsed);
+    this.updateMouth(dt);
     const busy = reacting || this.tracking || this.thinking || line !== null;
     const idleAction = this.idle.update(this.elapsed, busy);
     const target = targetPose(this.elapsed, this.reaction, gaze.head, {
@@ -272,6 +303,7 @@ export class Animator {
       attentive: this.tracking,
       thinking: this.thinking,
       line,
+      sinceEmphasis: this.elapsed - this.lastEmphasisAt,
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;
@@ -279,6 +311,20 @@ export class Animator {
       ? { [this.preview!.name]: 1 }
       : resolveExpressions(target.expressions, this.working);
     this.applyExpressions(expressions, dt, previewing);
+  }
+
+  private updateMouth(dt: number): void {
+    const level = this.voiceLevel();
+    const goal = mouthOpenness(level);
+    this.mouth += (goal - this.mouth) * dampFactor(goal > this.mouth ? MOUTH_OPEN_SPEED : MOUTH_CLOSE_SPEED, dt);
+    if (
+      level > EMPHASIS_LEVEL &&
+      level > this.loudnessAverage * EMPHASIS_JUMP &&
+      this.elapsed - this.lastEmphasisAt > EMPHASIS_MIN_GAP_S
+    ) {
+      this.lastEmphasisAt = this.elapsed;
+    }
+    this.loudnessAverage += (level - this.loudnessAverage) * dampFactor(2, dt);
   }
 
   private isPlaying(reaction: ActiveReaction): boolean {
@@ -337,5 +383,10 @@ export class Animator {
     // Blinking is applied directly (no smoothing) because it must be fast. It fades out on its own
     // while an emotion is showing, because blendBlinkWithEmotions (expressions.ts) sets that up at load.
     manager.setValue('blink', this.blinker.update(this.elapsed));
+    // Her voice opens her mouth on top of whatever the expression asks for (mouth shapes don't blend
+    // with emotions the way blinks do, so the larger of the two wins).
+    if (this.mouth > 0.01 || this.expressions.has('aa')) {
+      manager.setValue('aa', Math.max(this.expressions.get('aa') ?? 0, this.mouth));
+    }
   }
 }

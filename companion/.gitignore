@@ -7,6 +7,9 @@ __pycache__/
 # Downloaded MediaPipe models (fetch with backend/scripts/download_model.py)
 backend/models/*.task
 backend/models/*.part
+# Kokoro voice model files (fetch with backend/scripts/download_voice.py)
+backend/models/*.onnx
+backend/models/*.bin
 
 # Node
 node_modules/
