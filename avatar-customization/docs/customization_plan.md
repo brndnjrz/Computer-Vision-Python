@@ -1,9 +1,9 @@
 # Customization plan
 
 Status (2026-12-24):
-- Done: Phase 0 (v1), Phase 1 (v2, roots strengthened), Phase 2 (v3), Phase 3 (v4), Phase 4 (v5), Phase 5 (v6), Phase 7 (v7), whiter hair (v8), and the Phase 6 bob haircut (v9).
-- The app runs v7. v9 is the newest model, exported and validated.
-- Remaining Phase 6 options: trimming the sleeves and back panel, or adding a fitted jacket layer.
+- Done: Phase 0 (v1), Phase 1 (v2, roots strengthened), Phase 2 (v3), Phase 3 (v4), Phase 4 (v5), Phase 5 (v6), Phase 7 (v7), whiter hair (v8), the Phase 6 bob haircut (v9), and the Phase 6 sleeve and back-panel trim (v10).
+- The app runs v10 (installed 2026-12-24; the previous app model, v9, is backed up as `character.backup-2026-12-24-v9.vrm`).
+- Remaining Phase 6 option: adding a fitted jacket layer.
 - Decisions: chin-length bob instead of the braid (done in v9). Whiter, less violet hair (done in v8). Stay on VRM 0.x. There is no sword. What looked like one is the sleeve flaps; see the inventory correction.
 
 The goal is to turn `character.vrm` into the AI assistant from `references/`: silver-white hair fading to lavender, violet eyes with cyan glints, glossy black techwear with pearl, violet and cyan linework, a headset, a hair clip and a pendant. The rig, lip-sync and VRM compatibility have to survive every step.
@@ -83,7 +83,7 @@ Phase 0 isn't in your brief. It's quick, invisible in a still image, and fixes t
 ### Phase 6: Shape changes (optional, decide after Phase 3)
 Choose any or none:
 - ~~Hide or remove the sword~~: there is no sword. The shape was the sleeve flaps seen edge-on (see the next item).
-- **Trim the kimono sleeves and back panel** toward a techwear silhouette.
+- **Trim the kimono sleeves and back panel**: DONE in v10 (`scripts/customize_silhouette.py`, bone chains shortened, nothing deleted).
 - **New hairstyle**: DONE in v9 (chin-length bob, `scripts/customize_bob.py`). Original note: shorter or loose hair instead of the braid. This replaces hair geometry, so the braid spring group from Phase 7 will need redoing: re-run `customize_physics.py` with the new hair chains. The headset band is fitted to the current hair surface, so re-run `customize_accessories.py` too. The Phase 1 recolor script can be re-run on the new hair, since it finds hair pieces by bone, material and color rather than by fixed names.
 - **Add a fitted jacket or bodysuit layer** with weights copied from the body.
 
