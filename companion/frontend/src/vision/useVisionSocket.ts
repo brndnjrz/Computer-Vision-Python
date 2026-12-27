@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { ConnectionState, GestureEvent, VisionUpdate } from './types';
+import type { ConnectionState, CueEvent, GestureEvent, VisionUpdate } from './types';
 
 const MAX_RECENT_EVENTS = 6;
 const UI_REFRESH_MS = 100;
@@ -12,6 +12,8 @@ export interface VisionHandlers {
   onUpdate?: (update: VisionUpdate) => void;
   /** Called once per gesture event. */
   onEvent?: (event: GestureEvent) => void;
+  /** Called once per thing she noticed about you (smile, nod, sat down...). */
+  onCue?: (cue: CueEvent) => void;
 }
 
 export interface VisionSocketState {
@@ -19,6 +21,7 @@ export interface VisionSocketState {
   /** Latest update, refreshed for the UI about 10 times per second. */
   latest: VisionUpdate | null;
   recentEvents: GestureEvent[];
+  recentCues: CueEvent[];
 }
 
 export function visionSocketUrl(location: Location = window.location): string {
@@ -31,6 +34,7 @@ export function useVisionSocket(handlers: VisionHandlers, url: string = visionSo
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [latest, setLatest] = useState<VisionUpdate | null>(null);
   const [recentEvents, setRecentEvents] = useState<GestureEvent[]>([]);
+  const [recentCues, setRecentCues] = useState<CueEvent[]>([]);
 
   // Kept in refs so new handler functions or fast messages never force a reconnect.
   const handlersRef = useRef(handlers);
@@ -65,6 +69,11 @@ export function useVisionSocket(handlers: VisionHandlers, url: string = visionSo
           update.events.forEach((event) => handlersRef.current.onEvent?.(event));
           setRecentEvents((prev) => [...update.events.slice().reverse(), ...prev].slice(0, MAX_RECENT_EVENTS));
         }
+        const cues = update.cues ?? [];
+        if (cues.length > 0) {
+          cues.forEach((cue) => handlersRef.current.onCue?.(cue));
+          setRecentCues((prev) => [...cues.slice().reverse(), ...prev].slice(0, MAX_RECENT_EVENTS));
+        }
       };
 
       socket.onclose = () => {
@@ -86,5 +95,5 @@ export function useVisionSocket(handlers: VisionHandlers, url: string = visionSo
     };
   }, [url]);
 
-  return { connection, latest, recentEvents };
+  return { connection, latest, recentEvents, recentCues };
 }

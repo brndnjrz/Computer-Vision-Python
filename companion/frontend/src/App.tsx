@@ -1,5 +1,5 @@
 import { Box, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { EMPHASIS_LEAD_S } from './character/Animator';
 import type { CharacterStage } from './character/CharacterStage';
@@ -17,7 +17,7 @@ import { ReplyVoice } from './voice/ReplyVoice';
 import { useHandsFree } from './voice/useHandsFree';
 import { usePushToTalk } from './voice/usePushToTalk';
 import { VoicePlayer } from './voice/VoicePlayer';
-import type { GestureEvent, VisionUpdate } from './vision/types';
+import type { CueEvent, GestureEvent, VisionUpdate } from './vision/types';
 import { useVisionSocket } from './vision/useVisionSocket';
 
 const SIDEBAR_WIDTH = 360;
@@ -31,6 +31,10 @@ export function App() {
   const handleUpdate = useCallback((update: VisionUpdate) => {
     stageRef.current?.setAttention(update.hands[0]?.palm ?? null);
     stageRef.current?.setHandHeld(update.hands.some((hand) => hand.gesture === 'open_palm'));
+    stageRef.current?.setFace(update.face ?? null);
+  }, []);
+  const handleCue = useCallback((cue: CueEvent) => {
+    stageRef.current?.notice(cue.name);
   }, []);
   const handleEvent = useCallback((event: GestureEvent) => {
     stageRef.current?.triggerReaction(event.name);
@@ -39,7 +43,11 @@ export function App() {
     stageRef.current?.previewExpression(name);
   }, []);
 
-  const vision = useVisionSocket({ onUpdate: handleUpdate, onEvent: handleEvent });
+  const vision = useVisionSocket({ onUpdate: handleUpdate, onEvent: handleEvent, onCue: handleCue });
+  const [mirrorOn, setMirrorOn] = useState(false);
+  useEffect(() => {
+    stageRef.current?.setMirror(mirrorOn);
+  }, [mirrorOn, modelInfo]);
 
   // Her voice: one player for the app, and a coordinator that times her face to the audio.
   const player = useMemo(() => new VoicePlayer(), []);
@@ -185,7 +193,14 @@ export function App() {
               handsFree={{ on: handsFreeOn, ...handsFree }}
               onHandsFreeChange={handleHandsFreeChange}
             />
-            <VisionPanel connection={vision.connection} latest={vision.latest} recentEvents={vision.recentEvents} />
+            <VisionPanel
+              connection={vision.connection}
+              latest={vision.latest}
+              recentEvents={vision.recentEvents}
+              recentCues={vision.recentCues}
+              mirrorOn={mirrorOn}
+              onMirrorChange={setMirrorOn}
+            />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />
             <GestureLegend />
           </Stack>

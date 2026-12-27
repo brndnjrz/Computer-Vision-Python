@@ -65,3 +65,70 @@ describe('VisionPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Camera unavailable. Could not open camera 0.');
   });
 });
+
+describe('VisionPanel perception', () => {
+  const face = {
+    detected: true,
+    facing: true,
+    calibrated: true,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    smile: 0.6,
+    brows: 0,
+    distance: 1,
+    position: { x: 0.5, y: 0.45 },
+    expressions: {},
+  };
+
+  it('says what she sees of your face and body, and what she noticed', () => {
+    const update: VisionUpdate = {
+      ...running,
+      face,
+      body: { visible: true, shrugging: false, arms_crossed: true },
+      present: true,
+      perception: { face: 'ready', body: 'ready' },
+    };
+    render(
+      <VisionPanel
+        connection="open"
+        latest={update}
+        recentEvents={[]}
+        recentCues={[{ id: 1, name: 'smile', value: 0.6 }]}
+      />,
+    );
+    expect(screen.getByText('Face: looking at her, smiling')).toBeInTheDocument();
+    expect(screen.getByText('Body: in view, arms crossed')).toBeInTheDocument();
+    expect(screen.getByText('You smiled')).toBeInTheDocument();
+  });
+
+  it('explains how to turn face tracking on when its model is missing', () => {
+    const update: VisionUpdate = { ...running, perception: { face: 'missing', body: 'off' } };
+    render(<VisionPanel connection="open" latest={update} recentEvents={[]} />);
+    expect(screen.getByText('Face tracking: model not downloaded')).toBeInTheDocument();
+    expect(screen.getByText('Body tracking: switched off')).toBeInTheDocument();
+    expect(screen.getByText(/download_model\.py/)).toBeInTheDocument();
+  });
+
+  it('offers mirror mode once face tracking works', async () => {
+    const changes: boolean[] = [];
+    const update: VisionUpdate = { ...running, face, perception: { face: 'ready', body: 'off' } };
+    render(
+      <VisionPanel
+        connection="open"
+        latest={update}
+        recentEvents={[]}
+        mirrorOn={false}
+        onMirrorChange={(on) => changes.push(on)}
+      />,
+    );
+    await userEvent.click(screen.getByLabelText('Mirror me (your face drives hers)'));
+    expect(changes).toEqual([true]);
+  });
+
+  it('shows no mirror switch while face tracking is unavailable', () => {
+    const update: VisionUpdate = { ...running, perception: { face: 'missing', body: 'missing' } };
+    render(<VisionPanel connection="open" latest={update} recentEvents={[]} onMirrorChange={() => {}} />);
+    expect(screen.queryByLabelText(/Mirror me/)).not.toBeInTheDocument();
+  });
+});

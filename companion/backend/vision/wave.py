@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from collections import deque
 
+from vision.swings import count_swings
+
 
 class WaveDetector:
     def __init__(
@@ -61,29 +63,5 @@ class WaveDetector:
             self._samples.popleft()
 
     def _count_reversals(self) -> int:
-        if len(self._samples) < 3:
-            return 0
-        xs = [x for _, x in self._samples]
-        reversals = 0
-        direction = 0  # +1 moving right, -1 moving left, 0 not decided yet
-        extreme = xs[0]
-        for x in xs[1:]:
-            if direction == 0:
-                if abs(x - extreme) >= self.min_swing:
-                    direction = 1 if x > extreme else -1
-                    extreme = x
-            elif direction > 0:
-                if x > extreme:
-                    extreme = x
-                elif extreme - x >= self.min_swing:
-                    reversals += 1
-                    direction = -1
-                    extreme = x
-            else:
-                if x < extreme:
-                    extreme = x
-                elif x - extreme >= self.min_swing:
-                    reversals += 1
-                    direction = 1
-                    extreme = x
-        return reversals
+        swings = count_swings([x for _, x in self._samples], self.min_swing)
+        return max(swings - 1, 0)

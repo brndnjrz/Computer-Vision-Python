@@ -9,7 +9,7 @@ Everything runs locally and uses public open-source libraries. The main ones are
 | Folder | What it is | Status |
 |---|---|---|
 | [`HandTracking/`](HandTracking/) | The original hand tracking scripts, built with OpenCV and MediaPipe | Done, kept as a reference |
-| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, and body language | Phases 1 and 3 done (one item left); next is Phase 4, perception |
+| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, body language, and seeing your face and body | Phases 1 and 3 done (one item left); Phase 4, perception, done; next is Phase 5, the attention engine |
 | [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v10 done |
 
 ### HandTracking
@@ -37,7 +37,7 @@ The app is built in phases ([companion/ROADMAP.md](companion/ROADMAP.md)):
 
 - **Phase 1: Gesture companion**: reacts to hand signs (done)
 - **Phase 3: Voice and conversation**: text, push-to-talk or hands-free, answered out loud with lip-sync (done; choosing her chat model is the last step)
-- **Phase 4: Perception**: she sees your face and body: presence, where you look, smiles, nods, shrugs, pointing
+- **Phase 4: Perception**: she sees your face and body: presence, where you look, smiles, nods, shrugs, pointing; she smiles and nods back, and mirror mode lets your face drive hers (done)
 - **Phase 5: Attention engine**: she decides what deserves a reaction, and her expressions follow what she is really doing
 - **Phase 6: Visual intelligence**: she answers questions about what you hold up or point at
 - **Phase 7: Memory**: she remembers recent events and, across restarts, what matters to you
@@ -69,7 +69,7 @@ To run the companion app you need Python 3.12, [uv](https://docs.astral.sh/uv/) 
 # Terminal 1: backend
 cd companion/backend
 uv sync
-uv run python scripts/download_model.py   # MediaPipe gesture model, about 8 MB
+uv run python scripts/download_model.py   # MediaPipe gesture, face and body models, about 18 MB
 uv run uvicorn main:app --reload --port 8000
 
 # Terminal 2: frontend

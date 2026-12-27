@@ -10,6 +10,8 @@ from pydantic import BaseModel
 
 BACKEND_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL_PATH = BACKEND_DIR / "models" / "gesture_recognizer.task"
+DEFAULT_FACE_MODEL_PATH = BACKEND_DIR / "models" / "face_landmarker.task"
+DEFAULT_POSE_MODEL_PATH = BACKEND_DIR / "models" / "pose_landmarker_lite.task"
 DEFAULT_VOICE_MODEL_PATH = BACKEND_DIR / "models" / "kokoro-v1.0.onnx"
 DEFAULT_VOICES_PATH = BACKEND_DIR / "models" / "voices-v1.0.bin"
 WHISPER_MODELS_DIR = BACKEND_DIR / "models"
@@ -18,6 +20,15 @@ WHISPER_MODELS_DIR = BACKEND_DIR / "models"
 GESTURE_MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task"
+)
+# Face and body (Phase 4), same host. About 4 MB and 6 MB.
+FACE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/"
+    "face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
+)
+POSE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/"
+    "pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task"
 )
 
 # Kokoro text-to-speech model files (open weights, Apache 2.0), published with kokoro-onnx on GitHub.
@@ -39,6 +50,16 @@ class Settings(BaseModel):
     # MediaPipe reported hands the wrong way round on the mirrored webcam feed (right hand -> "Left"),
     # so labels are swapped by default. Set SWAP_HANDEDNESS=false if your camera reports them correctly.
     swap_handedness: bool = True
+
+    # Perception (Phase 4): your face (smile, head direction, nods) and upper body (shrug, crossed
+    # arms). Each runs only when its model file is present. FACE_ENABLED=false or BODY_ENABLED=false
+    # turns one off to save CPU.
+    face_enabled: bool = True
+    face_model_path: Path = DEFAULT_FACE_MODEL_PATH
+    body_enabled: bool = True
+    pose_model_path: Path = DEFAULT_POSE_MODEL_PATH
+    # The body model runs on every Nth frame. Body cues are slow, so 2 halves its cost and loses nothing.
+    body_every_n_frames: int = 2
 
     # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=qwen3.5:4b etc. picks another one.
     ollama_url: str = "http://127.0.0.1:11434"

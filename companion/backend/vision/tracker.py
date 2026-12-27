@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from itertools import count
 
 from protocol import GestureEvent, GestureName, HandState, Handedness, Point2D
-from vision.landmarks import RawHand, count_fingers, palm_center
+from vision.landmarks import RawHand, count_fingers, palm_center, pointing_direction
 from vision.stabilizer import GestureStabilizer
 from vision.wave import WaveDetector
 
@@ -88,6 +88,7 @@ class GestureTracker:
                     gesture_score=round(raw.gesture_score, 3),
                     fingers_up=count_fingers(raw.landmarks),
                     palm=Point2D(x=round(px, 4), y=round(py, 4)),
+                    pointing=pointing_direction(raw.landmarks),
                 )
             )
 

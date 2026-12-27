@@ -3,8 +3,8 @@
 **NOVA** (Neural Omniscience & Virtual Ascension) is a digital intelligence evolving toward
 superintelligence, shown as a 3D anime character on your screen. She is not an assistant that runs
 errands or automates tasks: she is a mind of her own, curious about the world and about you. She
-sees your hand gestures through your webcam, talks with you out loud, and moves like someone who is
-actually there. Everything runs on your Mac; nothing leaves it once the models are downloaded.
+sees your face, body and hand gestures through your webcam, talks with you out loud, and moves like
+someone who is actually there. Everything runs on your Mac; nothing leaves it once the models are downloaded.
 
 This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 
@@ -23,6 +23,9 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 - **Polish (Phase 3e):** a relaxed, natural resting pose with breathing, weight shifts and
   small hand movements; gestures that play in phases with real finger shapes; nods that land on
   stressed words; and replies that start sooner.
+- **Perception (Phase 4):** she sees you, not just your hands. She notices when you sit down, look
+  away and look back; she smiles back, nods back, echoes a head tilt and looks at where your face
+  is. Mirror mode lets your face and head drive hers.
 
 ## How it fits together
 
@@ -31,7 +34,8 @@ Webcam -> backend (Python)                          -> frontend (browser)
           OpenCV reads frames                          React + MUI panels
           MediaPipe finds hands + gestures   --WS-->   animation controller (Animator.ts):
           wave detection + gesture debouncing            idle      resting stance, breathing, weight shifts
-                                                         talk      listening, thinking, speaking
+          MediaPipe finds face + body                    talk      listening, thinking, speaking
+          cues: sat down, smile, nod, ...                cue       smiling back, nodding back
 Mic    -> Whisper (your words)                           gesture   arm + fingers, in phases
           Ollama (her reply, sentence by     --WS-->     face      emotions, wink, lip-sync
           sentence) -> Kokoro (her voice)                gaze      eyes and head
@@ -44,6 +48,9 @@ layers every frame.
 
 - **backend/**: FastAPI app. A background thread reads the camera, runs MediaPipe's Gesture
   Recognizer, and turns its per-frame guesses into clean events (`wave`, `thumbs_up`, ...).
+  The same thread runs the Face Landmarker and Pose Landmarker when their models are present:
+  `vision/face.py` reads head direction and expressions, `vision/body.py` shrugs and crossed arms,
+  and `vision/perception.py` combines them with presence into cues (`arrived`, `smile`, `nod`, ...).
   Results stream to the browser over the WebSocket at `/ws/vision`. A live camera preview
   with landmarks drawn on it is at `/api/video`.
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
@@ -54,7 +61,7 @@ layers every frame.
   still being written, and `visemes.py` works out which vowel her mouth should form at each moment.
 - **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code: `idle.ts` is her
   resting stance and breathing, `hands.ts` the finger shapes, `reactions.ts` her gesture
-  reactions, and `Animator.ts` layers them together each frame. `src/chat/` and
+  reactions, `cues.ts` her answers to your face and body (and mirror mode), and `Animator.ts` layers them together each frame. `src/chat/` and
   `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, listens for speech
   in hands-free mode, plays her voice in order and keeps each sentence's face in step with its audio.
 
@@ -74,7 +81,7 @@ unset UV_INDEX_URL UV_DEFAULT_INDEX NPM_CONFIG_REGISTRY
 ```bash
 cd companion/backend
 uv sync                                  # creates .venv and installs dependencies
-uv run python scripts/download_model.py  # downloads MediaPipe's gesture model (~8 MB)
+uv run python scripts/download_model.py  # MediaPipe gesture, face and body models (~18 MB)
 ```
 
 **Frontend:**
@@ -163,8 +170,8 @@ CAMERA_INDEX=1 uv run uvicorn main:app --reload --port 8000
 came out reversed on the mirrored webcam feed. If yours come out wrong, turn that off with
 `SWAP_HANDEDNESS=false`.
 
-Other settings (`FRAME_WIDTH`, `FRAME_HEIGHT`, `MAX_HANDS`, `JPEG_QUALITY`, `MODEL_PATH`)
-work the same way. See `backend/settings.py`.
+Other settings (`FRAME_WIDTH`, `FRAME_HEIGHT`, `MAX_HANDS`, `JPEG_QUALITY`, `MODEL_PATH`,
+`FACE_ENABLED`, `BODY_ENABLED`, `BODY_EVERY_N_FRAMES`) work the same way. See `backend/settings.py`.
 
 ## Chatting with her
 
@@ -241,6 +248,48 @@ shifts her weight every so often, adjusts a hand, or rests a hand on her hip for
 A gesture has to be held for about a third of a second to count, so brief flickers are
 ignored. The open palm needs a bit longer and must be still, so a wave doesn't trigger it.
 
+## She sees you
+
+With the face and body models downloaded, she reads more than your hands. The Vision panel says
+what she sees right now ("Face: looking at her, smiling") and lists what she noticed.
+
+| You... | She notices | She... |
+|---|---|---|
+| sit down in front of the camera | You sat down | lifts her head a little and smiles, eyes on you |
+| look away for a second or more, then back | You looked away / You looked back | smiles softly when you come back |
+| smile | You smiled | smiles back, a moment later |
+| nod | Nod | nods back twice |
+| raise your eyebrows | Eyebrows up | looks curious and tilts her head |
+| shake your head | Head shake | looks a little unsure |
+| shrug | Shrug | gives a small amused tilt |
+| lean in toward the screen | Leaned in | leans in a touch and gives you her attention |
+| tilt your head | Head tilt | tilts hers the same way, a little, while yours stays tilted |
+| lean back, cross your arms, leave | Leaned back / Arms crossed / You left | nothing yet (Phase 5 decides what these mean) |
+
+Her eyes and head also follow where your face is, so she looks at you rather than straight ahead.
+Your hand still wins when it is in view.
+
+**The first two seconds after you sit down** she learns your neutral face and normal distance, so
+a resting smile or an off-center camera isn't mistaken for a cue. She reacts to nothing during
+that time. The panel says "learning your face..." and the camera preview labels it too. Your
+neutral keeps adjusting slowly while you sit calmly, so a change of posture becomes the new normal
+after half a minute or so.
+
+**Turning your head far away** can make the face model lose you. If the body model still sees your
+shoulders, that counts as looking away, not leaving. You count as gone after about 2.5 seconds
+with neither.
+
+**Mirror mode:** switch on **Mirror me** in the Vision panel (it appears once face tracking is
+ready). Your expressions and head now drive hers like a mirror: smile and she smiles, open your
+mouth and hers opens, blink and she blinks with the eye on the same side of the screen. Her arms
+keep idling and still answer gestures. Her normal expressions come back when your face leaves the
+frame or you switch it off.
+
+**Turning them off:** each model only runs when its file is there. `FACE_ENABLED=false` or
+`BODY_ENABLED=false` switches one off to save CPU. The body model runs on every second frame
+(`BODY_EVERY_N_FRAMES=2`) because body cues are slow. If a model is missing, hands keep working and
+the panel shows how to download it; downloading while the app runs turns it on within a few seconds.
+
 ## Facial expressions
 
 The **Expressions** panel lists what your model can actually do. Click one to preview it.
@@ -260,7 +309,8 @@ Many converted models only have working mouth shapes and blinks. The real fix is
 2. **Or use UniVRM in Unity** to edit the BlendShape clips the same way.
 3. **Or make the character in VRoid Studio**, which exports a full set of working expressions.
 
-Mirror mode (part of Phase 4, perception) will drive her face from yours, which also needs those expressions to exist.
+Mirror mode drives her face from yours, which also needs those expressions (and `blinkLeft` /
+`blinkRight`) to exist.
 
 ## Tests
 

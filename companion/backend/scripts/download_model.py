@@ -1,4 +1,7 @@
-"""Downloads MediaPipe's public gesture recognizer model (about 8 MB) into backend/models/.
+"""Downloads MediaPipe's public vision models into backend/models/.
+
+Gesture recognizer (about 8 MB), face landmarker (about 4 MB) and pose landmarker lite (about 6 MB).
+Models already present are skipped, so it is safe to run again.
 
 Run from companion/backend:
     uv run python scripts/download_model.py
@@ -13,7 +16,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from settings import DEFAULT_MODEL_PATH, GESTURE_MODEL_URL  # noqa: E402
+from settings import (  # noqa: E402
+    DEFAULT_FACE_MODEL_PATH,
+    DEFAULT_MODEL_PATH,
+    DEFAULT_POSE_MODEL_PATH,
+    FACE_MODEL_URL,
+    GESTURE_MODEL_URL,
+    POSE_MODEL_URL,
+)
+
+MODELS: tuple[tuple[str, Path], ...] = (
+    (GESTURE_MODEL_URL, DEFAULT_MODEL_PATH),
+    (FACE_MODEL_URL, DEFAULT_FACE_MODEL_PATH),
+    (POSE_MODEL_URL, DEFAULT_POSE_MODEL_PATH),
+)
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("download_model")
@@ -32,9 +48,16 @@ def download(url: str = GESTURE_MODEL_URL, destination: Path = DEFAULT_MODEL_PAT
     return destination
 
 
+def main() -> int:
+    failed = 0
+    for url, destination in MODELS:
+        try:
+            download(url, destination)
+        except Exception as exc:
+            logger.error("Download failed for %s: %s", destination.name, exc)
+            failed += 1
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
-    try:
-        download()
-    except Exception as exc:
-        logger.error("Download failed: %s", exc)
-        sys.exit(1)
+    sys.exit(main())
