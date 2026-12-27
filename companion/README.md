@@ -26,6 +26,10 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 - **Perception (Phase 4):** she sees you, not just your hands. She notices when you sit down, look
   away and look back; she smiles back, nods back, echoes a head tilt and looks at where your face
   is. Mirror mode lets your face and head drive hers.
+- **Attention (Phase 5):** she decides what deserves a reaction. No waving in the middle of an
+  answer, no reacting to the same thing over and over. She rests when you leave and greets you when
+  you come back, pauses when you look away mid-reply, can talk about what she sees, and her thinking
+  face follows what she is really doing (remembering, working something out, weighing an opinion).
 
 ## How it fits together
 
@@ -34,8 +38,10 @@ Webcam -> backend (Python)                          -> frontend (browser)
           OpenCV reads frames                          React + MUI panels
           MediaPipe finds hands + gestures   --WS-->   animation controller (Animator.ts):
           wave detection + gesture debouncing            idle      resting stance, breathing, weight shifts
-          MediaPipe finds face + body                    talk      listening, thinking, speaking
-          cues: sat down, smile, nod, ...                cue       smiling back, nodding back
+          MediaPipe finds face + body        attention engine (AttentionEngine.ts) decides what
+          cues: sat down, smile, nod, ...    gets a reaction, then:
+          scene state (scene.py)                         talk      listening, thinking, speaking
+                                                         cue       smiling back, nodding back
 Mic    -> Whisper (your words)                           gesture   arm + fingers, in phases
           Ollama (her reply, sentence by     --WS-->     face      emotions, wink, lip-sync
           sentence) -> Kokoro (her voice)                gaze      eyes and head
@@ -51,6 +57,9 @@ layers every frame.
   The same thread runs the Face Landmarker and Pose Landmarker when their models are present:
   `vision/face.py` reads head direction and expressions, `vision/body.py` shrugs and crossed arms,
   and `vision/perception.py` combines them with presence into cues (`arrived`, `smile`, `nod`, ...).
+  `scene.py` keeps the scene state: who is there, where they look, and recent events with times
+  and confidence. A short note from it goes to the chat model with each message, and it can be
+  read at `/api/scene`.
   Results stream to the browser over the WebSocket at `/ws/vision`. A live camera preview
   with landmarks drawn on it is at `/api/video`.
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
@@ -64,6 +73,7 @@ layers every frame.
   reactions, `cues.ts` her answers to your face and body (and mirror mode), and `Animator.ts` layers them together each frame. `src/chat/` and
   `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, listens for speech
   in hands-free mode, plays her voice in order and keeps each sentence's face in step with its audio.
+  `src/attention/` is the attention engine: everything she notices goes through it first.
 
 ## One-time setup
 
@@ -97,16 +107,17 @@ VRoid Studio (free) lets you design your own. You can also pick a file in the ap
 **Chat model (Phase 3):** install [Ollama](https://ollama.com), then download a model:
 
 ```bash
-ollama pull llama3.2   # about 2 GB; run it again later to update the model
+ollama pull qwen3.5:4b   # about 4 GB; run it again later to update the model
 ```
 
 The Ollama app (or `ollama serve`) must be running while you chat. The default model is
-`llama3.2`. To use another one, pull it and start the backend with `OLLAMA_MODEL` set to it, for
-example Qwen 3.5, which sounds more like NOVA but answers about a second later:
+`qwen3.5:4b`: it stays in character as NOVA and sticks to what the camera reports better than
+smaller models. To use another one, pull it and start the backend with `OLLAMA_MODEL` set to it,
+for example `llama3.2`, which answers about a second sooner but invents more:
 
 ```bash
-ollama pull qwen3.5:4b
-OLLAMA_MODEL=qwen3.5:4b uv run uvicorn main:app --reload --port 8000
+ollama pull llama3.2
+OLLAMA_MODEL=llama3.2 uv run uvicorn main:app --reload --port 8000
 ```
 
 Models that can reason before they answer (Qwen 3.5, DeepSeek R1) have that turned off, because it
@@ -176,8 +187,12 @@ Other settings (`FRAME_WIDTH`, `FRAME_HEIGHT`, `MAX_HANDS`, `JPEG_QUALITY`, `MOD
 ## Chatting with her
 
 Type in the **Chat** panel and press Enter (Shift+Enter for a new line). While the model is writing
-she looks up and to the side with her Thinking face (and if it takes a moment, brings a hand to her
-chin). Then each sentence of her reply appears with
+she thinks, and how depends on what you asked: asked to remember something, she glances up; asked
+to work something out (why, how, a sum, a long message), she looks down with a focused face; asked
+her opinion, she looks aside with her head tilted. Otherwise she looks up and to the side with her
+Thinking face. If it takes a moment, she brings a hand to her chin. When a sentence of hers hedges
+("I'm not sure", "maybe") she tilts her head with a curious brow; when she has just worked something
+out, she starts with a small smile and a firmer nod. Then each sentence of her reply appears with
 its own expression, and she nods as each one starts. If Ollama isn't running or the model isn't
 downloaded, the panel says what to run; press **Check again** afterwards.
 
@@ -264,7 +279,8 @@ what she sees right now ("Face: looking at her, smiling") and lists what she not
 | shrug | Shrug | gives a small amused tilt |
 | lean in toward the screen | Leaned in | leans in a touch and gives you her attention |
 | tilt your head | Head tilt | tilts hers the same way, a little, while yours stays tilted |
-| lean back, cross your arms, leave | Leaned back / Arms crossed / You left | nothing yet (Phase 5 decides what these mean) |
+| leave | You left | stops talking if she was, and rests until you are back (see below) |
+| lean back, cross your arms | Leaned back / Arms crossed | notices, without reacting (it shows in the Vision panel and she can mention it) |
 
 Her eyes and head also follow where your face is, so she looks at you rather than straight ahead.
 Your hand still wins when it is in view.
@@ -289,6 +305,39 @@ frame or you switch it off.
 `BODY_ENABLED=false` switches one off to save CPU. The body model runs on every second frame
 (`BODY_EVERY_N_FRAMES=2`) because body cues are slow. If a model is missing, hands keep working and
 the panel shows how to download it; downloading while the app runs turns it on within a few seconds.
+
+## Her attention
+
+Everything she notices (your gestures, your face and body, you arriving or leaving) goes through
+the attention engine first (`frontend/src/attention/AttentionEngine.ts`). It decides whether she
+reacts, and how much. The Vision panel shows her state (**With you**, **Resting: nobody there**,
+**Waiting for you to look back**) and what she decided about the last few things, with the reason.
+
+- **Busy means smaller.** While she is talking, listening or thinking, a gesture gets a face-and-head
+  answer instead of her arm: a wave gets a smile, a thumbs up a nod. Her arm only moves when she is free.
+- **No repeats.** The same gesture again within 8 seconds gets a smaller answer, and a third time
+  none. Each face cue has its own cooldown (smile 8 s, nod 4 s...), and two responses are always at
+  least 2.5 s apart.
+- **Nothing odd mid-sentence.** She doesn't nod back while she is talking, or react to a shrug or a
+  raised brow in the middle of her own sentence. Smiling back is always fine.
+- **Standby.** With face or body tracking on, she rests while nobody is there: calm face, eyes low,
+  still glancing around now and then. If you leave while she is talking, she stops, and she keeps
+  only what you heard.
+- **Greeting.** When you sit down she looks up and smiles, with a wave if you were gone for a
+  while. Back within 15 seconds is just a "there you are".
+- **Pausing for you.** If you look away while she is talking, she finishes the sentence and waits.
+  She carries on when you look back, or after 4 seconds anyway.
+- **Speaking without being asked stays rare.** If you come back after 10 minutes or more, she may
+  welcome you back out loud, at most once every 30 minutes. `PROACTIVE_SPEECH=false` turns that off;
+  `GREET_AFTER_AWAY_S` and `GREET_MIN_GAP_S` change the timing.
+
+**She can talk about what she sees.** With each message, the chat model gets a short camera note:
+whether you are there and for how long, whether you are looking at her, smiling, leaning in, what
+your hands show, and anything new since your last message (a wave, a nod). Each event is told only
+once, so she doesn't bring up the same wave on every reply. The note is told it is everything the
+camera says, but small models still add details now and then ("you're leaning forward"):
+`qwen3.5:4b` does that less often than `llama3.2`. Open http://localhost:8000/api/scene to see the
+scene state and the exact note.
 
 ## Facial expressions
 

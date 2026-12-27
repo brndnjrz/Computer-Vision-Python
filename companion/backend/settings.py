@@ -61,13 +61,20 @@ class Settings(BaseModel):
     # The body model runs on every Nth frame. Body cues are slow, so 2 halves its cost and loses nothing.
     body_every_n_frames: int = 2
 
-    # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=qwen3.5:4b etc. picks another one.
+    # Chat (Phase 3): a local model served by Ollama. Qwen 3.5 (4B) stays in character and sticks to what
+    # the camera reports better than llama3.2, which answers about a second sooner. OLLAMA_MODEL=llama3.2
+    # (or any other pulled model) picks another one.
     ollama_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "llama3.2"
+    ollama_model: str = "qwen3.5:4b"
     # Let models that can reason before answering (Qwen 3.5, DeepSeek R1) do so. Off: it adds seconds
     # to every reply. OLLAMA_THINK=true turns it on; models that can't think then report an error.
     ollama_think: bool = False
     companion_name: str = "NOVA"
+    # Speaking without being asked (Phase 5) stays rare: she only welcomes you back after you were away
+    # at least GREET_AFTER_AWAY_S, and at most once per GREET_MIN_GAP_S. PROACTIVE_SPEECH=false: never.
+    proactive_speech: bool = True
+    greet_after_away_s: float = 600.0
+    greet_min_gap_s: float = 1800.0
 
     # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
     # af_bella, af_nicole, af_sky, bf_emma, ...) or a mix such as "af_nicole:70,af_sky:30".

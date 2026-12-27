@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import type { ThinkingMode, Tone } from '../chat/types';
 import type { CueName, FaceState, GestureName, Point2D } from '../vision/types';
 import { Animator } from './Animator';
 import {
@@ -154,16 +155,21 @@ export class CharacterStage {
     this.animator?.setAttention(palm);
   }
 
-  setThinking(thinking: boolean): void {
-    this.animator?.setThinking(thinking);
+  setThinking(thinking: boolean, mode: ThinkingMode | null = null): void {
+    this.animator?.setThinking(thinking, mode);
+  }
+
+  /** Nobody is there: she rests until someone sits down. */
+  setStandby(on: boolean): void {
+    this.animator?.setStandby(on);
   }
 
   setListening(listening: boolean): void {
     this.animator?.setListening(listening);
   }
 
-  say(text: string, emotion: string | null, duration?: number): void {
-    this.animator?.say(text, emotion, duration);
+  say(text: string, emotion: string | null, duration?: number, tone: Tone | null = null): void {
+    this.animator?.say(text, emotion, duration, tone);
   }
 
   /** Her mouth follows this loudness source while she talks. Kept across model reloads. */

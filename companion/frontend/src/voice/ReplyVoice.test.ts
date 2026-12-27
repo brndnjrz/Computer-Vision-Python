@@ -28,6 +28,7 @@ class FakePlayer implements PlayerLike {
   takeStress(): boolean {
     return false;
   }
+  hold(): void {}
 }
 
 function setup() {
@@ -116,5 +117,17 @@ describe('ReplyVoice', () => {
     expect(say).not.toHaveBeenCalled();
     expect(player.started).toEqual([]);
     expect(voice.speaking()).toBe(false);
+  });
+});
+
+describe('ReplyVoice tones', () => {
+  it('passes a sentence tone through to her face when the audio starts', async () => {
+    const { say, player, voice } = setup();
+    voice.begin(true);
+    voice.sentence(0, 'Maybe so.', 'Curious', 'unsure');
+    voice.audio(0, 'AAAA');
+    await flush();
+    player.started[0](1.5);
+    expect(say).toHaveBeenCalledWith('Maybe so.', 'Curious', 1.5, 'unsure');
   });
 });

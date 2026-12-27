@@ -15,7 +15,7 @@ describe('SpeechQueue', () => {
     const queue = new SpeechQueue();
     queue.add('Excited', 2);
     queue.add('Curious', 1.5);
-    expect(queue.update(10)).toEqual({ emotion: 'Excited', t: 0, duration: 2 });
+    expect(queue.update(10)).toEqual({ emotion: 'Excited', t: 0, duration: 2, tone: null });
     expect(queue.update(11.5)?.emotion).toBe('Excited');
     const second = queue.update(12.5);
     expect(second?.emotion).toBe('Curious');
@@ -28,7 +28,7 @@ describe('SpeechQueue', () => {
     const queue = new SpeechQueue();
     expect(queue.update(5)).toBeNull();
     queue.add(null, 1.2);
-    expect(queue.update(6)).toEqual({ emotion: null, t: 0, duration: 1.2 });
+    expect(queue.update(6)).toEqual({ emotion: null, t: 0, duration: 1.2, tone: null });
   });
 
   it('clear stops everything', () => {

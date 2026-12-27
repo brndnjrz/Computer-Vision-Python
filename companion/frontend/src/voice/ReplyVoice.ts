@@ -1,8 +1,9 @@
+import type { Tone } from '../chat/types';
 import type { MouthTrack, PlayerLike } from './VoicePlayer';
 
 export interface SpeechOutput {
   /** Show a sentence on her face. With `duration`, for exactly that long (the audio length). */
-  say(text: string, emotion: string | null, duration?: number): void;
+  say(text: string, emotion: string | null, duration?: number, tone?: Tone | null): void;
 }
 
 /**
@@ -14,7 +15,7 @@ export interface SpeechOutput {
  */
 export class ReplyVoice {
   private expectAudio = false;
-  private readonly waiting = new Map<number, { text: string; emotion: string | null }>();
+  private readonly waiting = new Map<number, { text: string; emotion: string | null; tone: Tone | null }>();
   /** Sentences whose audio has arrived; they keep waiting for it even if the voice fails later. */
   private readonly hasAudio = new Set<number>();
   /** False after stop(): anything still arriving for that reply is dropped. */
@@ -47,12 +48,12 @@ export class ReplyVoice {
     return this.spokenCount;
   }
 
-  sentence(index: number, text: string, emotion: string | null): void {
+  sentence(index: number, text: string, emotion: string | null, tone: Tone | null = null): void {
     if (!this.open) return;
     if (this.expectAudio || this.hasAudio.has(index)) {
-      this.waiting.set(index, { text, emotion });
+      this.waiting.set(index, { text, emotion, tone });
     } else {
-      this.show(index, text, emotion);
+      this.show(index, text, emotion, undefined, tone);
     }
   }
 
@@ -67,7 +68,7 @@ export class ReplyVoice {
           const line = this.waiting.get(index);
           if (!line) return;
           this.waiting.delete(index);
-          this.show(index, line.text, line.emotion, duration);
+          this.show(index, line.text, line.emotion, duration, line.tone);
         },
         mouth,
       )
@@ -84,7 +85,7 @@ export class ReplyVoice {
     const silent = [...this.waiting.entries()].filter(([i]) => !this.hasAudio.has(i)).sort(([a], [b]) => a - b);
     for (const [index, line] of silent) {
       this.waiting.delete(index);
-      this.show(index, line.text, line.emotion);
+      this.show(index, line.text, line.emotion, undefined, line.tone);
     }
   }
 
@@ -97,9 +98,10 @@ export class ReplyVoice {
     this.open = false;
   }
 
-  private show(index: number, text: string, emotion: string | null, duration?: number): void {
+  private show(index: number, text: string, emotion: string | null, duration?: number, tone: Tone | null = null): void {
     this.spokenCount = Math.max(this.spokenCount, index + 1);
-    if (duration === undefined) this.output.say(text, emotion);
+    if (tone) this.output.say(text, emotion, duration, tone);
+    else if (duration === undefined) this.output.say(text, emotion);
     else this.output.say(text, emotion, duration);
   }
 }

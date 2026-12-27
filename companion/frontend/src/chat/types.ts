@@ -24,13 +24,18 @@ export interface HearingStatus {
   detail: string | null;
 }
 
+/** What kind of thinking her reply needs (backend chat/thinking.py). */
+export type ThinkingMode = 'recalling' | 'analyzing' | 'considering';
+/** She hedges (unsure) or has just worked something out (solved). */
+export type Tone = 'unsure' | 'solved';
+
 export type ServerMessage =
   | { type: 'status'; status: BrainStatus; companion: string; voice: VoiceStatus; hearing: HearingStatus }
   | { type: 'heard'; text: string }
   | { type: 'not_heard' }
   | { type: 'interrupted' }
-  | { type: 'thinking' }
-  | { type: 'sentence'; index: number; text: string; emotion: string | null }
+  | { type: 'thinking'; mode?: ThinkingMode | null }
+  | { type: 'sentence'; index: number; text: string; emotion: string | null; tone?: Tone | null }
   | {
       type: 'audio';
       index: number;
@@ -48,6 +53,8 @@ export type ClientMessage =
   | { type: 'user_message'; text: string; speak: boolean }
   | { type: 'voice_message'; audio_base64: string; mime: string; speak: boolean; hands_free: boolean }
   | { type: 'interrupt'; spoken: number | null }
+  /** You came back after a long time away; she may welcome you (the backend keeps it rare). */
+  | { type: 'greet'; away_s: number; speak: boolean }
   | { type: 'check_status' };
 
 export const MAX_MESSAGE_CHARS = 2000;

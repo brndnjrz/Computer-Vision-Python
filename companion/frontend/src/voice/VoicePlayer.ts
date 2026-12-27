@@ -84,6 +84,11 @@ export interface PlayerLike {
   level(): number;
   /** True while she is saying something, or has more queued to say. */
   playing(): boolean;
+  /**
+   * Hold (true): finish the sentence she is on, then wait before starting the next one, for example
+   * while you look away. Release (false) carries on. stop() also releases.
+   */
+  hold(on: boolean): void;
   /** Her mouth shape right now, from the sentence's track (null without one: then loudness drives it). */
   shape(): MouthShape | null;
   /**
@@ -113,6 +118,7 @@ export class VoicePlayer implements PlayerLike {
   private nextIndex = 0;
   private source: AudioBufferSourceNode | null = null;
   private generation = 0;
+  private held = false;
 
   unlock(): void {
     if (!this.context) {
@@ -139,7 +145,13 @@ export class VoicePlayer implements PlayerLike {
     this.playNext();
   }
 
+  hold(on: boolean): void {
+    this.held = on;
+    if (!on) this.playNext();
+  }
+
   stop(): void {
+    this.held = false;
     this.generation += 1;
     this.ready.clear();
     this.nextIndex = 0;
@@ -181,7 +193,7 @@ export class VoicePlayer implements PlayerLike {
   }
 
   private playNext(): void {
-    if (this.source || !this.context || !this.analyser) return;
+    if (this.held || this.source || !this.context || !this.analyser) return;
     const item = this.ready.get(this.nextIndex);
     if (!item) return;
     this.ready.delete(this.nextIndex);

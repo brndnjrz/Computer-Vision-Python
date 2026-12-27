@@ -9,7 +9,7 @@ Everything runs locally and uses public open-source libraries. The main ones are
 | Folder | What it is | Status |
 |---|---|---|
 | [`HandTracking/`](HandTracking/) | The original hand tracking scripts, built with OpenCV and MediaPipe | Done, kept as a reference |
-| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, body language, and seeing your face and body | Phases 1 and 3 done (one item left); Phase 4, perception, done; next is Phase 5, the attention engine |
+| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, body language, and seeing your face and body | Phases 1, 3 and 4 done; Phase 5, the attention engine, built and being tried |
 | [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v10 done |
 
 ### HandTracking
@@ -36,9 +36,9 @@ Setup, running and troubleshooting are in [companion/README.md](companion/README
 The app is built in phases ([companion/ROADMAP.md](companion/ROADMAP.md)):
 
 - **Phase 1: Gesture companion**: reacts to hand signs (done)
-- **Phase 3: Voice and conversation**: text, push-to-talk or hands-free, answered out loud with lip-sync (done; choosing her chat model is the last step)
+- **Phase 3: Voice and conversation**: text, push-to-talk or hands-free, answered out loud with lip-sync (done)
 - **Phase 4: Perception**: she sees your face and body: presence, where you look, smiles, nods, shrugs, pointing; she smiles and nods back, and mirror mode lets your face drive hers (done)
-- **Phase 5: Attention engine**: she decides what deserves a reaction, and her expressions follow what she is really doing
+- **Phase 5: Attention engine**: she decides what deserves a reaction, rests when you leave and greets you when you return, pauses when you look away, talks about what she sees, and her expressions follow what she is really doing (built, being tried)
 - **Phase 6: Visual intelligence**: she answers questions about what you hold up or point at
 - **Phase 7: Memory**: she remembers recent events and, across restarts, what matters to you
 - **Phase 8: Cognitive core**: a fast path for conversation and a slower one for hard questions, plus tools she uses with your permission
@@ -80,10 +80,10 @@ npm run dev
 
 Open http://localhost:5173, then allow camera access when macOS asks.
 
-To talk with her, also install [Ollama](https://ollama.com) and download the models (all local, about 3 GB in total):
+To talk with her, also install [Ollama](https://ollama.com) and download the models (all local, about 5 GB in total):
 
 ```bash
-ollama pull llama3.2                          # her chat model
+ollama pull qwen3.5:4b                        # her chat model
 cd companion/backend
 uv run python scripts/download_voice.py       # her voice (Kokoro), about 340 MB
 uv run python scripts/download_hearing.py     # speech recognition (Whisper), about 480 MB
@@ -103,7 +103,7 @@ To use the app, bring your own model:
 
 - **Vision:** OpenCV, MediaPipe (Hands, Gesture Recognizer)
 - **Backend:** Python 3.12, FastAPI, Uvicorn, WebSockets
-- **Conversation:** Ollama (llama3.2 by default), Kokoro text-to-speech (kokoro-onnx), faster-whisper speech recognition
+- **Conversation:** Ollama (qwen3.5:4b by default), Kokoro text-to-speech (kokoro-onnx), faster-whisper speech recognition
 - **Frontend:** React 18, TypeScript, Vite, Material UI, three.js, three-vrm
 - **3D pipeline:** Blender (headless Python scripts), the VRM Add-on for Blender
 - **Tests:** pytest (backend), Vitest and Testing Library (frontend)

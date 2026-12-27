@@ -15,6 +15,8 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 
+import type { AttentionStatus } from '../attention/AttentionEngine';
+
 import {
   type ConnectionState,
   CUE_LABELS,
@@ -34,6 +36,8 @@ interface VisionPanelProps {
   /** Mirror mode: your face and head drive hers. */
   mirrorOn?: boolean;
   onMirrorChange?: (on: boolean) => void;
+  /** What her attention engine is doing and why (Phase 5). */
+  attention?: AttentionStatus;
 }
 
 const DOWNLOAD_HINT = 'Run uv run python scripts/download_model.py in companion/backend; it turns on within a few seconds.';
@@ -52,6 +56,7 @@ export function VisionPanel({
   recentCues = [],
   mirrorOn = false,
   onMirrorChange,
+  attention,
 }: VisionPanelProps) {
   const [showPreview, setShowPreview] = useState(false);
   const chip = CONNECTION_CHIP[connection];
@@ -87,6 +92,8 @@ export function VisionPanel({
           )}
         </>
       )}
+
+      {attention && <AttentionSummary attention={attention} />}
 
       {recentCues.length > 0 && (
         <>
@@ -242,4 +249,28 @@ function describeBody(body: VisionUpdate['body']): string {
   if (body.shrugging) parts.push('shrugging');
   if (body.arms_crossed) parts.push('arms crossed');
   return parts.join(', ');
+}
+
+function attentionLine(attention: AttentionStatus): string {
+  if (attention.waiting) return 'Waiting for you to look back';
+  return attention.mode === 'standby' ? 'Resting: nobody there' : 'With you';
+}
+
+/** Her attention state, and what she decided about the last few things she noticed. */
+function AttentionSummary({ attention }: { attention: AttentionStatus }) {
+  return (
+    <>
+      <Divider sx={{ my: 1.5 }} />
+      <Typography variant="subtitle2">Attention: {attentionLine(attention)}</Typography>
+      {attention.decisions.length > 0 && (
+        <List dense disablePadding>
+          {attention.decisions.slice(0, 4).map((decision) => (
+            <ListItem key={`${decision.at}-${decision.input}`} disableGutters>
+              <ListItemText primary={decision.input} secondary={decision.outcome} />
+            </ListItem>
+          ))}
+        </List>
+      )}
+    </>
+  );
 }

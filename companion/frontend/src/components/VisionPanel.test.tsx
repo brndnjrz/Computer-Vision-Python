@@ -132,3 +132,27 @@ describe('VisionPanel perception', () => {
     expect(screen.queryByLabelText(/Mirror me/)).not.toBeInTheDocument();
   });
 });
+
+describe('VisionPanel attention', () => {
+  it('shows her attention state and what she decided', () => {
+    render(
+      <VisionPanel
+        connection="open"
+        latest={running}
+        recentEvents={[]}
+        attention={{
+          mode: 'engaged',
+          waiting: true,
+          decisions: [{ at: 3, input: 'noticed: looked_away', outcome: 'pausing after this sentence' }],
+        }}
+      />,
+    );
+    expect(screen.getByText('Attention: Waiting for you to look back')).toBeInTheDocument();
+    expect(screen.getByText('pausing after this sentence')).toBeInTheDocument();
+  });
+
+  it('says when she is resting', () => {
+    render(<VisionPanel connection="open" latest={running} recentEvents={[]} attention={{ mode: 'standby', waiting: false, decisions: [] }} />);
+    expect(screen.getByText('Attention: Resting: nobody there')).toBeInTheDocument();
+  });
+});
