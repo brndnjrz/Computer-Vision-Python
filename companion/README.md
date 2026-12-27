@@ -1,32 +1,46 @@
-# Companion
+# Companion: NOVA
 
-A 3D anime character who reacts to you through your webcam. This folder holds the app,
-built in phases (see [ROADMAP.md](ROADMAP.md)).
+**NOVA** (Neural Omniscience & Virtual Ascension) is a digital intelligence evolving toward
+superintelligence, shown as a 3D anime character on your screen. She is not an assistant that runs
+errands or automates tasks: she is a mind of her own, curious about the world and about you. She
+sees your hand gestures through your webcam, talks with you out loud, and moves like someone who is
+actually there. Everything runs on your Mac; nothing leaves it once the models are downloaded.
 
-**Phase 1 (current): gesture companion.** Show a hand sign to the camera and she reacts.
-Wave and she waves back. Give a thumbs up and she smiles and nods. Her eyes and head follow your hand.
+This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 
-**Phase 3a: text chat.** Type to her in the Chat panel. A local AI model (through Ollama) writes
-her replies, and her face follows the emotion of each sentence. Nothing leaves your Mac.
-
-**Phase 3b: her voice.** She says each sentence out loud with a local voice
-(Kokoro), and her mouth moves with the sound.
-
-**Phase 3c: push-to-talk.** Hold the mic button (or Space) and talk to her. A local
-Whisper model turns what you said into text, and she answers out loud.
-
-**Phase 3d (in progress): hands-free conversation.** Turn on Hands-free and just talk. She notices
-when you start and stop, you can talk over her to interrupt, and she keeps notes on the conversation
-so she remembers things from earlier.
+- **Gestures (Phase 1):** show a hand sign and she answers with her whole body. Wave and she waves
+  back; make a peace sign and she makes one too, tilts her head and winks; hold up your palm and she
+  holds hers up for a high five until you lower yours. Her eyes and head follow your hand.
+- **Text chat (Phase 3a):** type to her in the Chat panel. A local AI model (through Ollama) writes
+  her replies, and her face follows the emotion of each sentence.
+- **Her voice (Phase 3b):** she says each sentence out loud with a local voice (Kokoro), and her lips
+  form the vowels she is saying.
+- **Push-to-talk (Phase 3c):** hold the mic button (or Space) and talk. A local Whisper model turns
+  what you said into text, and she answers out loud.
+- **Hands-free (Phase 3d):** turn on Hands-free and just talk. She notices when you start and stop,
+  you can talk over her to interrupt, and she keeps notes so she remembers earlier parts of the
+  conversation.
+- **Polish (Phase 3e, current):** a relaxed, natural resting pose with breathing, weight shifts and
+  small hand movements; gestures that play in phases with real finger shapes; nods that land on
+  stressed words; and replies that start sooner.
 
 ## How it fits together
 
 ```
 Webcam -> backend (Python)                          -> frontend (browser)
           OpenCV reads frames                          React + MUI panels
-          MediaPipe finds hands + gestures   --WS-->   three.js + three-vrm draws her
-          wave detection + smoothing                   reactions, blinking, eye contact
+          MediaPipe finds hands + gestures   --WS-->   animation controller (Animator.ts):
+          wave detection + gesture debouncing            idle      resting stance, breathing, weight shifts
+                                                         talk      listening, thinking, speaking
+Mic    -> Whisper (your words)                           gesture   arm + fingers, in phases
+          Ollama (her reply, sentence by     --WS-->     face      emotions, wink, lip-sync
+          sentence) -> Kokoro (her voice)                gaze      eyes and head
+                                                       three.js + three-vrm draws her
 ```
+
+The chat model never drives the animation frame by frame: it only picks an emotion per sentence.
+Gesture events, conversation state and her voice feed the animation controller, which blends the
+layers every frame.
 
 - **backend/**: FastAPI app. A background thread reads the camera, runs MediaPipe's Gesture
   Recognizer, and turns its per-frame guesses into clean events (`wave`, `thumbs_up`, ...).
@@ -35,13 +49,14 @@ Webcam -> backend (Python)                          -> frontend (browser)
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
   personality and emotion tags, `sentences.py` splits the streamed reply into tagged sentences.
   Replies stream to the browser over the WebSocket at `/ws/chat`.
-- **backend/voice/**: speech. `stt.py` turns your push-to-talk recording into text with
-  faster-whisper. `tts.py` turns each sentence of hers into a WAV with Kokoro, while the
-  rest of the reply is still being written.
-- **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code, and
-  `src/character/reactions.ts` is where each reaction's pose lives. `src/chat/` and
-  `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, plays her voice in order and
-  keeps each sentence's face in step with its audio.
+- **backend/voice/**: speech. `stt.py` turns your recording into text with faster-whisper.
+  `tts.py` turns each sentence of hers into a WAV with Kokoro, while the rest of the reply is
+  still being written, and `visemes.py` works out which vowel her mouth should form at each moment.
+- **frontend/**: Vite + React + TypeScript. `src/character/` holds the 3D code: `idle.ts` is her
+  resting stance and breathing, `hands.ts` the finger shapes, `reactions.ts` her gesture
+  reactions, and `Animator.ts` layers them together each frame. `src/chat/` and
+  `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, listens for speech
+  in hands-free mode, plays her voice in order and keeps each sentence's face in step with its audio.
 
 ## One-time setup
 
@@ -79,7 +94,8 @@ ollama pull llama3.2   # about 2 GB; run it again later to update the model
 ```
 
 The Ollama app (or `ollama serve`) must be running while you chat. To use another model, start
-the backend with `OLLAMA_MODEL=<name>`. Her name comes from `COMPANION_NAME` (default: Nova).
+the backend with `OLLAMA_MODEL=<name>`. Her name comes from `COMPANION_NAME` (default: `NOVA`; her
+personality is in `backend/chat/persona.py`).
 
 **Her voice (Phase 3b):** install the voice package, then download the voice model (about 340 MB,
 from the kokoro-onnx GitHub releases) into `backend/models/`:
@@ -143,7 +159,8 @@ work the same way. See `backend/settings.py`.
 ## Chatting with her
 
 Type in the **Chat** panel and press Enter (Shift+Enter for a new line). While the model is writing
-she looks up and to the side with her Thinking face. Then each sentence of her reply appears with
+she looks up and to the side with her Thinking face (and if it takes a moment, brings a hand to her
+chin). Then each sentence of her reply appears with
 its own expression, and she nods as each one starts. If Ollama isn't running or the model isn't
 downloaded, the panel says what to run; press **Check again** afterwards.
 
@@ -152,7 +169,9 @@ After that it stays loaded for 30 minutes.
 
 When her voice is set up, the **Voice** switch in the Chat panel is on. Each sentence then appears
 when she starts saying it, her lips follow the sounds of her voice, and she gives a small nod on
-stressed words. Turn the switch off for text only. If the voice isn't installed the panel says what
+stressed words (spotted ahead in the audio, so the nod lands on the word). When her first sentence is
+long, her voice starts on its first clause while the model is still writing the rest, so she starts
+talking sooner. Turn the switch off for text only. If the voice isn't installed the panel says what
 to run, and she replies in text.
 
 **Lip-sync:** her mouth forms the vowel she is saying (the model's five mouth shapes: `aa`, `ih`,
@@ -175,6 +194,11 @@ Headphones work best. With laptop speakers she learns how much of her own voice 
 picks up so it can't interrupt her, but then you may need to speak up (or lower the volume) to cut
 in. The microphone stays open while the switch is on.
 
+**How quickly she answers:** `backend/scripts/measure_latency.py` times each stage with the real
+models (hearing you, the model's first sentence, her voice). On an M2 with `llama3.2` the gap is
+about 1.8 s, plus the 0.8 s of quiet hands-free waits for. To try a bigger chat model, pull it with
+Ollama and pass `--model`, then start the backend with `OLLAMA_MODEL` set to it.
+
 **Her memory:** the last 12 messages go to the model word for word. Older ones are folded into
 short notes (written by the model itself, between replies), so she remembers your name, plans and
 what you talked about for the whole conversation. The notes last until you reload the page.
@@ -190,14 +214,19 @@ the whole window.
 
 | Gesture | She... |
 |---|---|
-| Wave (open hand, side to side) | waves back |
-| Thumbs up | smiles and nods |
-| Thumbs down | looks sad |
-| Peace sign | does a peace sign and winks |
-| Fist | looks surprised |
-| Point up | looks up |
-| "I love you" sign (thumb, index and pinky up; middle and ring folded) | sways happily |
-| Open palm, held still | raises her hand for a high five |
+| Wave (open hand, side to side) | raises her hand and waves back, smiling |
+| Thumbs up | gives you a thumbs up with a smile and a nod |
+| Thumbs down | lowers her head, disappointed |
+| Peace sign | makes a peace sign beside her face, tilts her head and winks |
+| Fist | startles a little: eyes wide, both fists up to her chest |
+| Point up | looks up, raises a finger ("oh!") and looks back at you |
+| "I love you" sign (thumb, index and pinky up; middle and ring folded) | makes the same sign with a warm smile |
+| Open palm, held still | raises her palm for a high five and holds it while yours stays up (up to about 5 s) |
+
+She mirrors you: a hand on the right of the camera view is answered with her left hand. Each
+reaction moves only the arm it needs, in phases (she notices, raises her arm, does the gesture,
+settles back), while the rest of her keeps breathing. When nothing is happening she stands relaxed,
+shifts her weight every so often, adjusts a hand, or rests a hand on her hip for a while.
 
 A gesture has to be held for about a third of a second to count, so brief flickers are
 ignored. The open palm needs a bit longer and must be still, so a wave doesn't trigger it.
@@ -232,7 +261,20 @@ cd companion/frontend && npm test && npm run typecheck
 
 ## Tuning the poses
 
-The reaction poses are hand-written numbers, and every model is a little different. If an
-arm goes through her body or a palm faces the wrong way, edit `frontend/src/character/reactions.ts`.
-`frontend/src/character/pose.ts` explains which way each axis turns. Vite reloads the page
-when you save.
+The poses are hand-written numbers, checked against the restyled model, and every model is a
+little different. If an arm goes through her body or a palm faces the wrong way, edit
+`frontend/src/character/reactions.ts` (gestures), `idle.ts` (resting stance) or `hands.ts`
+(fingers). `frontend/src/character/pose.ts` explains which way each axis turns. Vite reloads the
+page when you save.
+
+To check a pose without the app, render it to a picture (no browser needed; flat grey-green
+shading, no textures, which is enough to spot clipping):
+
+```bash
+cd companion/frontend
+npx vite-node scripts/pose-sheet.ts -- /tmp/peace.png peace --times 0.3,0.6,1.2,2 --yaw 0,60
+```
+
+Each time is a snapshot that many seconds after the gesture starts; `--yaw` adds camera angles
+around her. `idle` and `thinking` work in place of a gesture name, and `--try pose.json` tries bone
+numbers before you put them in the code.

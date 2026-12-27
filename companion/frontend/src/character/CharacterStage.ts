@@ -14,13 +14,13 @@ import {
   repairEmptyEmotions,
 } from './expressions';
 import { type BodyHeights, type Framing, fitDistance, framingBox, measureBody } from './framing';
-import { REACTIONS } from './reactions';
+import { reactionExpressionNames } from './reactions';
 
 const CAMERA_FOV = 30;
 const MAX_FRAME_DT = 0.1;
 
 /** Every expression name any reaction asks for, so we can report which ones the model lacks. */
-const WANTED_EXPRESSIONS = Object.values(REACTIONS).flatMap((reaction) => Object.keys(reaction.pose(0).expressions));
+const WANTED_EXPRESSIONS = reactionExpressionNames();
 
 /**
  * Owns the three.js scene: renderer, camera, light, and the loaded VRM character.
@@ -39,6 +39,7 @@ export class CharacterStage {
   private framing: Framing = 'upper';
   private voiceLevel: () => number = () => 0;
   private voiceShape: () => MouthShape | null = () => null;
+  private voiceStress: () => boolean = () => false;
   private disposed = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -105,6 +106,7 @@ export class CharacterStage {
     this.animator = new Animator(vrm, this.camera);
     this.animator.setVoiceLevel(this.voiceLevel);
     this.animator.setVoiceShape(this.voiceShape);
+    this.animator.setVoiceStress(this.voiceStress);
     this.applyFraming();
 
     return describeModel(vrm, repaired, WANTED_EXPRESSIONS);
@@ -118,6 +120,11 @@ export class CharacterStage {
 
   triggerReaction(name: GestureName): void {
     this.animator?.trigger(name);
+  }
+
+  /** Whether your palm is still held up, so her high five keeps waiting. */
+  setHandHeld(held: boolean): void {
+    this.animator?.setHandHeld(held);
   }
 
   previewExpression(name: string): void {
@@ -149,6 +156,12 @@ export class CharacterStage {
   setVoiceShape(source: () => MouthShape | null): void {
     this.voiceShape = source;
     this.animator?.setVoiceShape(source);
+  }
+
+  /** Tells her a stressed word is coming, so she can nod on it. Kept across model reloads. */
+  setVoiceStress(source: () => boolean): void {
+    this.voiceStress = source;
+    this.animator?.setVoiceStress(source);
   }
 
   stopSpeaking(): void {

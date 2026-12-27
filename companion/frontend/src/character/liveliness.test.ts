@@ -13,6 +13,7 @@ import {
   pickVariation,
   type Random,
   scaleEmotions,
+  WeightShift,
 } from './liveliness';
 
 /** Plays back the given numbers in a loop, so random choices are predictable. */
@@ -164,6 +165,31 @@ describe('IdleScheduler', () => {
         for (const v of rotation!) expect(Math.abs(v)).toBeLessThan(1e-6);
       }
       for (const weight of Object.values(frame.expressions)) expect(weight).toBeLessThan(1e-6);
+    }
+  });
+});
+
+describe('WeightShift', () => {
+  it('shifts every 8-15 seconds, slowly, and stays within one leg either way', () => {
+    let r = 0;
+    const shift = new WeightShift(() => ((r = (r * 9301 + 49297) % 233280) / 233280));
+    const changes: number[] = [];
+    let previous = shift.update(0);
+    let moving = false;
+    for (let t = FRAME; t < 120; t += FRAME) {
+      const value = shift.update(t);
+      expect(Math.abs(value)).toBeLessThanOrEqual(1);
+      expect(Math.abs(value - previous)).toBeLessThan(0.035); // never a jump
+      const nowMoving = Math.abs(value - previous) > 1e-6;
+      if (nowMoving && !moving) changes.push(t);
+      moving = nowMoving;
+      previous = value;
+    }
+    const gaps = changes.slice(1).map((t, i) => t - changes[i]);
+    expect(gaps.length).toBeGreaterThan(5);
+    for (const gap of gaps.slice(1)) {
+      expect(gap).toBeGreaterThanOrEqual(7.9);
+      expect(gap).toBeLessThanOrEqual(15.1);
     }
   });
 });

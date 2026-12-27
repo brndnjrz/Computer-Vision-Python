@@ -49,6 +49,28 @@ def test_hands_on_a_sentence_as_soon_as_it_is_complete() -> None:
     assert splitter.feed(" How") == [Sentence("Hello there!", "Excited")]
 
 
+def test_first_sentence_can_be_handed_on_at_a_clause_to_start_her_voice_sooner() -> None:
+    splitter = SentenceSplitter(first_clause_words=4)
+    assert splitter.feed("[Amused] Oh, that sounds") == []  # "Oh," is too short to say on its own
+    assert splitter.feed(" like a lovely walk, especially") == [
+        Sentence("Oh, that sounds like a lovely walk,", "Amused")
+    ]
+    # Only the first: later clauses wait for the whole sentence.
+    assert splitter.feed(" by the lake. Did you see any ducks, or") == [Sentence("especially by the lake.", "Amused")]
+    assert splitter.finish() == [Sentence("Did you see any ducks, or", "Amused")]
+
+
+def test_clause_split_leaves_numbers_whole_and_is_off_by_default() -> None:
+    assert SentenceSplitter(first_clause_words=1).feed("It has 1,000 rooms and") == []
+    assert split(["I went out, saw the lake, came home."]) == [Sentence("I went out, saw the lake, came home.", None)]
+
+
+def test_another_name_does_not_get_novas_meaning() -> None:
+    prompt = system_prompt("Luna")
+    assert "You are Luna, a digital intelligence" in prompt
+    assert "Omniscience" not in prompt
+
+
 def test_untagged_sentence_keeps_the_previous_emotion() -> None:
     assert split(["[Concerned] Oh no. That sounds hard."]) == [
         Sentence("Oh no.", "Concerned"),
@@ -85,8 +107,9 @@ def test_normalize_emotion_accepts_case_and_common_synonyms() -> None:
 
 
 def test_system_prompt_names_her_and_lists_every_emotion() -> None:
-    prompt = system_prompt("Nova")
-    assert "You are Nova" in prompt
+    prompt = system_prompt("NOVA")
+    assert "You are NOVA (Neural Omniscience & Virtual Ascension)" in prompt
+    assert "not an assistant" in prompt
     assert all(name in prompt for name in EMOTIONS)
 
 
@@ -184,7 +207,7 @@ class FakeBrain:
 
 def chat_client(brain: FakeBrain, voice: FakeVoice | None = None, hearing: FakeHearing | None = None) -> TestClient:
     app = create_app(
-        Settings(companion_name="Nova"),
+        Settings(companion_name="NOVA"),
         vision_factory=FakeVision,
         brain_factory=lambda _: brain,
         voice_factory=lambda _: voice or FakeVoice(state="disabled"),
@@ -199,7 +222,7 @@ def test_chat_streams_sentences_with_emotions() -> None:
         assert ws.receive_json() == {
             "type": "status",
             "status": {"state": "ready", "model": "fake", "detail": None},
-            "companion": "Nova",
+            "companion": "NOVA",
             "voice": {"state": "disabled", "voice": "fake", "detail": None},
             "hearing": {"state": "disabled", "model": "fake", "detail": None},
         }
@@ -214,7 +237,7 @@ def test_chat_streams_sentences_with_emotions() -> None:
         while ws.receive_json()["type"] != "done":
             pass
     history = brain.seen[1]
-    assert history[0].role == "system" and "You are Nova" in history[0].content
+    assert history[0].role == "system" and "You are NOVA" in history[0].content
     assert [(m.role, m.content) for m in history[1:]] == [
         ("user", "hello"),
         ("assistant", "[Excited] Hi there! [Curious] How are you?"),

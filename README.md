@@ -1,16 +1,16 @@
 # Computer Vision Python
 
-This repo is a set of computer vision projects in Python. It started as simple webcam hand tracking. It is growing into an AI anime companion: a 3D character who sees you through your webcam and reacts in real time.
+This repo is a set of computer vision projects in Python. It started as simple webcam hand tracking. It has grown into **NOVA** (Neural Omniscience & Virtual Ascension): a digital intelligence evolving toward superintelligence, shown as a 3D anime character who sees you through your webcam, talks with you out loud, and reacts in real time.
 
-Everything runs locally and uses public open-source libraries. The main ones are OpenCV, MediaPipe, FastAPI, React and three.js.
+Everything runs locally and uses public open-source libraries. The main ones are OpenCV, MediaPipe, FastAPI, React, three.js, Ollama, Kokoro and faster-whisper.
 
 ## What's here
 
 | Folder | What it is | Status |
 |---|---|---|
 | [`HandTracking/`](HandTracking/) | The original hand tracking scripts, built with OpenCV and MediaPipe | Done, kept as a reference |
-| [`companion/`](companion/) | The anime companion app. It reacts to hand gestures through the webcam | Phase 1 working |
-| [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v9 done |
+| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, and body language | Phases 1 and 3a-3d done, 3e (polish) in progress |
+| [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v10 done |
 
 ### HandTracking
 
@@ -23,29 +23,27 @@ The scripts open camera index `1`. If you see the wrong camera or a black window
 
 ### Companion
 
-The companion is a 3D anime character in your browser. Show a hand sign to the webcam and she reacts:
+NOVA is a 3D anime character in your browser. She is not an assistant that automates tasks: she is a curious digital mind of her own, and you talk with her rather than give her errands.
 
-- She waves back when you wave.
-- She smiles and nods at a thumbs up.
-- She winks at a peace sign.
-- She blushes at the love sign.
-- Her head and eyes follow your hand, and she blinks and breathes while idle.
+- **Gestures:** show a hand sign to the webcam and she answers with her whole body. She waves back, gives a thumbs up with a nod, makes a peace sign and winks, raises a finger when you point up, and holds up her palm for a high five until you lower yours. She mirrors you, answering with the hand on the same side.
+- **Conversation:** type, hold a key to talk, or switch on hands-free and just talk. A local chat model (Ollama) writes her replies, Kokoro gives her a voice, and Whisper hears you. You can interrupt her, and she keeps notes so she remembers the conversation.
+- **Body language:** a relaxed resting pose with breathing, weight shifts and small hand movements. Her lips form the vowels she is saying, her face follows the emotion of each sentence, and she nods on stressed words.
 
-How it works: a Python backend (FastAPI + MediaPipe) reads the camera and recognizes gestures. It streams them over a WebSocket to a React frontend, which draws the character with three.js and three-vrm.
+How it works: a Python backend (FastAPI + MediaPipe) reads the camera and recognizes gestures, and runs the chat model, voice and speech recognition. It streams everything over WebSockets to a React frontend, where an animation controller layers idle motion, conversation, gestures, face and gaze, and three.js and three-vrm draw her.
 
 Setup, running and troubleshooting are in [companion/README.md](companion/README.md).
 
 The app is built in phases ([companion/ROADMAP.md](companion/ROADMAP.md)):
 
-1. **Gesture companion**: reacts to hand signs (working now)
+1. **Gesture companion**: reacts to hand signs (done)
 2. **Mirror mode**: your face and body drive hers
-3. **Voice**: talk to her, and she answers with lip-sync
+3. **Voice**: talk with her by text, push-to-talk or hands-free, and she answers out loud with lip-sync (done; polish in progress)
 4. **Mood awareness**: she adapts to how you look
 5. **AR desk pet**: she stands on your desk in the camera feed, and you can poke or pat her
 
 ### Avatar customization
 
-This folder holds headless Blender scripts that restyle the companion's VRM model into a silver-white, techwear AI assistant. The model's skeleton, lip-sync and VRM compatibility are kept intact throughout. Each step is a script that saves a new versioned file. The original model is never modified.
+This folder holds headless Blender scripts that restyle the companion's VRM model into NOVA: a silver-white, techwear AI. The model's skeleton, lip-sync and VRM compatibility are kept intact throughout. Each step is a script that saves a new versioned file. The original model is never modified.
 
 What has changed so far:
 - Silver-white hair, cut to a chin-length bob
@@ -54,6 +52,7 @@ What has changed so far:
 - 17 expressions, including winks, smiles, brows and a blush
 - A headset, a hair clip and a pendant
 - Spring physics for hair and clothing
+- A sleeker outline, with shorter sleeves and back panel
 
 See [avatar-customization/CHANGELOG.md](avatar-customization/CHANGELOG.md) for each version and how it was verified. The phase plan is in [avatar-customization/docs/customization_plan.md](avatar-customization/docs/customization_plan.md).
 
@@ -76,6 +75,17 @@ npm run dev
 
 Open http://localhost:5173, then allow camera access when macOS asks.
 
+To talk with her, also install [Ollama](https://ollama.com) and download the models (all local, about 3 GB in total):
+
+```bash
+ollama pull llama3.2                          # her chat model
+cd companion/backend
+uv run python scripts/download_voice.py       # her voice (Kokoro), about 340 MB
+uv run python scripts/download_hearing.py     # speech recognition (Whisper), about 480 MB
+```
+
+Details for each are in [companion/README.md](companion/README.md).
+
 ## About character models
 
 No 3D character models are included in this repo. VRM models usually come with licenses that restrict sharing, so `.vrm` files are gitignored. So are all the Blender files, textures and renders from the customization work.
@@ -88,6 +98,7 @@ To use the app, bring your own model:
 
 - **Vision:** OpenCV, MediaPipe (Hands, Gesture Recognizer)
 - **Backend:** Python 3.12, FastAPI, Uvicorn, WebSockets
+- **Conversation:** Ollama (llama3.2 by default), Kokoro text-to-speech (kokoro-onnx), faster-whisper speech recognition
 - **Frontend:** React 18, TypeScript, Vite, Material UI, three.js, three-vrm
 - **3D pipeline:** Blender (headless Python scripts), the VRM Add-on for Blender
 - **Tests:** pytest (backend), Vitest and Testing Library (frontend)

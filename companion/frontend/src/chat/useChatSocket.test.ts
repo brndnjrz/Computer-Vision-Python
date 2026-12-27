@@ -41,7 +41,7 @@ class FakeSocket {
 const READY = {
   type: 'status',
   status: { state: 'ready', model: 'llama3.2', detail: null },
-  companion: 'Nova',
+  companion: 'NOVA',
   voice: { state: 'ready', voice: 'af_heart', detail: null },
   hearing: { state: 'ready', model: 'small.en', detail: null },
 };
@@ -111,6 +111,6 @@ describe('useChatSocket', () => {
     const { result } = renderHook(() => useChatSocket({}, 'ws://test/ws/chat'), { wrapper: StrictMode });
     const stale = FakeSocket.instances[0];
     act(() => stale.receive({ ...READY, companion: 'Stale' }));
-    expect(result.current.chat.companion).toBe('Nova');
+    expect(result.current.chat.companion).toBe('NOVA');
   });
 });

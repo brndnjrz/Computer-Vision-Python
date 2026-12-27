@@ -10,17 +10,29 @@ import {
   VISEME_NAMES,
   workingExpressions,
 } from './expressions';
-import { addRotations, dampFactor, type BonePose, type ExpressionPose, type PoseFrame, type Rotation, ZERO } from './pose';
+import { onSide, type Side } from './hands';
+import { idlePose } from './idle';
+import {
+  addBones,
+  addRotations,
+  type BonePose,
+  curveBones,
+  dampFactor,
+  type ExpressionPose,
+  type PoseFrame,
+  type Rotation,
+  ZERO,
+} from './pose';
 import {
   AS_AUTHORED,
   ATTENTIVE_FACE,
   Blinker,
-  drift,
   Gaze,
   IDLE_ACTIONS,
-  LISTENING_FACE,
+  type IdleAction,
   type IdleActionName,
   IdleScheduler,
+  LISTENING_FACE,
   pickVariation,
   type Random,
   RESTING_FACE,
@@ -28,18 +40,24 @@ import {
   SPOKEN_EMOTION,
   THINKING_FACE,
   type Variation,
+  WeightShift,
 } from './liveliness';
 import { type Line, readingTime, SpeechQueue, thinkingGaze } from './conversation';
-import { REACTIONS } from './reactions';
+import { type Moment, type Reaction, REACTIONS, reactionLength, reactionMoment, winkCurve } from './reactions';
+
+export { idlePose } from './idle';
 
 const POSE_SPEED = 11; // how quickly bones chase their target (higher = snappier)
 // Expressions come on quickly and fade slowly, like real faces.
 const EXPRESSION_ATTACK_SPEED = 12;
 const EXPRESSION_RELEASE_SPEED = 3.5;
-// In a reaction the head moves first and the body follows this many seconds later.
-const BODY_LAG_S = 0.09;
-const LEAD_BONES = new Set<VRMHumanBoneName>(['head', 'neck']);
-const SCALED_BONES = new Set<VRMHumanBoneName>(['head', 'neck', 'spine', 'chest']);
+// Her hand only goes up to her chin if her reply takes a moment to come, so short waits don't
+// make the arm jump up and straight back down.
+const THINKING_HAND_AFTER_S = 0.8;
+const STANCE_IN_SPEED = 3.5; // about 0.9 s to settle into a stance
+const STANCE_OUT_SPEED = 4.5;
+// Which hand mirrors you: your hand on the right of the (mirrored) camera view is opposite her left.
+const MIRROR_SIDE_THRESHOLD = 0.1;
 const PREVIEW_SECONDS = 1.5;
 const BLINK_ON_GAZE_JUMP = 0.5; // a big eye movement often comes with a blink
 // Mouth from voice loudness (RMS). Speech sits around 0.02-0.2; below the floor counts as closed.
@@ -52,6 +70,9 @@ const MOUTH_CLOSE_SPEED = 16;
 const EMPHASIS_LEVEL = 0.09;
 const EMPHASIS_JUMP = 1.8;
 const EMPHASIS_MIN_GAP_S = 0.7;
+// With her vowel track the stressed words are known ahead, so the nod starts this early and its lowest
+// point lands on the word (the nod peaks 0.2 s in, and the head follows its target with a short lag).
+export const EMPHASIS_LEAD_S = 0.25;
 
 /** How open her mouth should be for this voice loudness. */
 export function mouthOpenness(level: number): number {
@@ -88,28 +109,51 @@ export interface ActiveReaction {
   startedAt: number;
   /** How this take differs from the authored reaction. Defaults to exactly as authored. */
   variation?: Variation;
+  /** Which hand she answers with. Defaults to her right. */
+  side?: Side;
+  /** Seconds the hold has been stretched because your hand is still up (high five). */
+  extraHold?: number;
 }
 
-/**
- * Resting pose: arms down, breathing and a slow sway. The breathing rate wanders a little and every
- * bone drifts on its own, so the motion never visibly loops.
- */
-export function idlePose(t: number): PoseFrame {
-  const phase = t * 1.6 + drift(t * 0.07, 1) * 1.2;
-  const breath = Math.sin(phase);
-  return {
-    bones: {
-      spine: [breath * 0.015 + drift(t * 0.13, 2) * 0.008, drift(t * 0.09, 3) * 0.02, drift(t * 0.06, 4) * 0.022],
-      chest: [Math.sin(phase + 0.5) * 0.015, 0, 0],
-      neck: [drift(t * 0.21, 5) * 0.012, drift(t * 0.17, 6) * 0.02, 0],
-      head: [drift(t * 0.27, 7) * 0.015, drift(t * 0.19, 8) * 0.02, drift(t * 0.15, 9) * 0.025],
-      leftUpperArm: [0, drift(t * 0.11, 10) * 0.03, -1.2 + drift(t * 0.08, 11) * 0.03],
-      rightUpperArm: [0, drift(t * 0.12, 12) * 0.03, 1.2 + drift(t * 0.09, 13) * 0.03],
-      leftLowerArm: [0, 0, -0.1 + drift(t * 0.1, 14) * 0.03],
-      rightLowerArm: [0, 0, 0.1 + drift(t * 0.1, 15) * 0.03],
-    },
-    expressions: {},
-  };
+interface PlayingReaction {
+  definition: Reaction;
+  moment: Moment;
+  variation: Variation;
+  side: Side;
+}
+
+/** Where an active reaction is in its phases right now, or null if it isn't playing. */
+function playing(elapsed: number, reaction: ActiveReaction | null): PlayingReaction | null {
+  if (reaction === null) return null;
+  const definition = REACTIONS[reaction.name];
+  const variation = reaction.variation ?? AS_AUTHORED;
+  const t = (elapsed - reaction.startedAt) * variation.speed;
+  const extra = reaction.extraHold ?? 0;
+  if (t < 0 || t >= reactionLength(definition.timing, extra)) return null;
+  return { definition, moment: reactionMoment(definition.timing, t, extra), variation, side: reaction.side ?? 'right' };
+}
+
+/** Where a reaction wants her to look (point up: up, then back at you), or null. */
+export function reactionGaze(elapsed: number, reaction: ActiveReaction | null): Attention | null {
+  const now = playing(elapsed, reaction);
+  return now?.definition.gaze?.(now.moment) ?? null;
+}
+
+/** How closed her winking eye is right now (0 when no wink is playing). */
+export function reactionWink(elapsed: number, reaction: ActiveReaction | null): number {
+  const now = playing(elapsed, reaction);
+  const at = now?.definition.winkAt;
+  return now && at !== undefined ? winkCurve(now.moment.t - at) : 0;
+}
+
+/** Blends a reaction's face over the face she had, by `weight`. Weights near zero are dropped. */
+function mixFaces(under: ExpressionPose, over: ExpressionPose, weight: number): ExpressionPose {
+  const out: ExpressionPose = {};
+  for (const name of new Set([...Object.keys(under), ...Object.keys(over)])) {
+    const value = (under[name] ?? 0) * (1 - weight) + (over[name] ?? 0) * weight;
+    if (value > 1e-4) out[name] = value;
+  }
+  return out;
 }
 
 export interface PoseContext {
@@ -127,6 +171,10 @@ export interface PoseContext {
   listening?: boolean;
   /** Seconds since her last small "mm-hm" nod while listening. */
   sinceListenNod?: number;
+  /** Weight shift, -1 to 1 (see WeightShift). */
+  weight?: number;
+  /** How far her hand has come up to her chin while thinking, 0 to 1. */
+  thinkingStance?: number;
 }
 
 const THINKING_HEAD: Rotation = [-0.05, 0, 0.06];
@@ -142,10 +190,6 @@ const NOD_S = 0.4;
 /** A small nod at the start of each sentence, the way people mark the beat of what they say. */
 function nod(t: number): number {
   return t < NOD_S ? Math.sin((t / NOD_S) * Math.PI) * NOD_SIZE : 0;
-}
-
-function scaleRotation([x, y, z]: Rotation, s: number): Rotation {
-  return [x * s, y * s, z * s];
 }
 
 /** Turns head and neck toward where your hand is on screen. Added on top of any reaction. */
@@ -164,8 +208,12 @@ export function attentionFromPalm(palm: Point2D | null): Attention {
 }
 
 /**
- * The pose she should be in right now: idle (plus an idle action or her resting face), overlaid by
- * the active reaction (if any), plus head attention. Pure function, so it is easy to test.
+ * The pose she should be in right now, built in layers:
+ *   idle          resting stance, breathing, weight shift (and the hand-on-hip or thinking stance)
+ *   conversation  listening, thinking or talking: head and face
+ *   gesture       a reaction takes over the arm and fingers it uses and blends in its face and head
+ *   attention     head turned toward your hand or where she is glancing
+ * Pure function, so it is easy to test.
  */
 export function targetPose(
   elapsed: number,
@@ -173,59 +221,44 @@ export function targetPose(
   attention: Attention,
   context: PoseContext = {},
 ): PoseFrame {
-  const idle = idlePose(elapsed);
+  const action = context.idleAction ? (IDLE_ACTIONS[context.idleAction.name] as IdleAction).pose(context.idleAction.t) : null;
+  const idle = idlePose(elapsed, {
+    weight: context.weight,
+    confident: action?.confident ?? 0,
+    thinking: context.thinkingStance ?? 0,
+  });
   let bones: BonePose = idle.bones;
-  let expressions: ExpressionPose = idle.expressions;
-  let reacting = false;
+  let expressions: ExpressionPose;
 
-  if (reaction !== null) {
-    const variation = reaction.variation ?? AS_AUTHORED;
-    const definition = REACTIONS[reaction.name];
-    const t = (elapsed - reaction.startedAt) * variation.speed;
-    if (t >= 0 && t < definition.duration) {
-      reacting = true;
-      const lead = definition.pose(t);
-      // The body plays slightly behind the head; before it starts, it stays in the idle pose.
-      const body = t >= BODY_LAG_S ? definition.pose(t - BODY_LAG_S) : { bones: {}, expressions: {} };
-      bones = { ...idle.bones };
-      for (const name of Object.keys({ ...body.bones, ...lead.bones }) as VRMHumanBoneName[]) {
-        const source = LEAD_BONES.has(name) ? lead.bones[name] : body.bones[name];
-        if (source === undefined) continue;
-        bones[name] = SCALED_BONES.has(name) ? scaleRotation(source, variation.amplitude) : source;
-      }
-      expressions = scaleEmotions(lead.expressions, variation.intensity);
-    }
-  }
-
-  if (!reacting && context.listening) {
+  if (context.listening) {
     const ack = context.sinceListenNod === undefined ? 0 : nod(context.sinceListenNod) * LISTEN_NOD_SCALE;
     const [x, y, z] = LISTENING_HEAD;
     bones = { ...bones, head: addRotations(bones.head ?? ZERO, [x + ack, y, z]) };
     expressions = { ...LISTENING_FACE };
-  } else if (!reacting && context.thinking) {
+  } else if (context.thinking) {
     bones = { ...bones, head: addRotations(bones.head ?? ZERO, THINKING_HEAD) };
     expressions = { ...THINKING_FACE };
-  } else if (!reacting && context.line) {
+  } else if (context.line) {
     const { emotion, t } = context.line;
     const emphasis = context.sinceEmphasis === undefined ? 0 : nod(context.sinceEmphasis) * 0.6;
     bones = { ...bones, head: addRotations(bones.head ?? ZERO, [nod(t) + emphasis, 0, 0]) };
     expressions = emotion && emotion !== 'Neutral' ? { [emotion]: SPOKEN_EMOTION } : { ...RESTING_FACE };
-  } else if (!reacting) {
-    const action = context.idleAction ? IDLE_ACTIONS[context.idleAction.name].pose(context.idleAction.t) : null;
-    if (action) {
-      bones = { ...bones };
-      for (const [name, offset] of Object.entries(action.bones) as [VRMHumanBoneName, Rotation][]) {
-        bones[name] = addRotations(bones[name] ?? ZERO, offset);
-      }
-    }
+  } else {
+    if (action) bones = addBones(bones, action.bones);
     expressions = { ...(context.attentive ? ATTENTIVE_FACE : RESTING_FACE), ...(action?.expressions ?? {}) };
   }
 
-  const withAttention: BonePose = { ...bones };
-  for (const [name, offset] of Object.entries(attentionOffsets(attention)) as [VRMHumanBoneName, Rotation][]) {
-    withAttention[name] = addRotations(bones[name] ?? ZERO, offset);
+  const gesture = playing(elapsed, reaction);
+  if (gesture) {
+    const { definition, moment, variation, side } = gesture;
+    if (definition.arms) {
+      bones = curveBones(bones, onSide(definition.arms(moment), side), onSide(definition.path ?? {}, side), moment.arm);
+    }
+    if (definition.body) bones = addBones(bones, onSide(definition.body(moment), side), moment.face * variation.amplitude);
+    expressions = mixFaces(expressions, scaleEmotions(definition.face(moment), variation.intensity), moment.face);
   }
-  return { bones: withAttention, expressions };
+
+  return { bones: addBones(bones, attentionOffsets(attention)), expressions };
 }
 
 /**
@@ -246,7 +279,14 @@ export class Animator {
   private readonly blinker: Blinker;
   private readonly gaze: Gaze;
   private readonly idle: IdleScheduler;
+  private readonly weightShift: WeightShift;
   private readonly working: Set<string>;
+  private readonly winkExpression: string;
+  private winkShown = false;
+  private handHeld = false;
+  private thinkingSince = 0;
+  private thinkingLook: Attention | null = null;
+  private thinkingStance = 0;
   private preview: { name: string; until: number } | null = null;
   private thinking = false;
   private listening = false;
@@ -255,6 +295,7 @@ export class Animator {
   private readonly speech = new SpeechQueue();
   private voiceLevel: () => number = () => 0;
   private voiceShape: () => MouthShape | null = () => null;
+  private voiceStress: () => boolean = () => false;
   private readonly mouth: MouthShape = { ...CLOSED_MOUTH };
   private loudnessAverage = 0;
   private lastEmphasisAt = -Infinity;
@@ -267,9 +308,12 @@ export class Animator {
     this.blinker = new Blinker(random);
     this.gaze = new Gaze(random);
     this.idle = new IdleScheduler(random);
+    this.weightShift = new WeightShift(random);
     // VRM 0.x models are rigged facing the other way, so x and z rotations are mirrored.
     this.flipForVrm0 = vrm.meta?.metaVersion === '0';
     this.working = workingExpressions(vrm);
+    // Playful is this model's happy wink (one eye closed, smiling). A plain one-eyed blink otherwise.
+    this.winkExpression = this.working.has('Playful') ? 'Playful' : 'blinkLeft';
     camera.add(this.lookTarget);
     if (vrm.lookAt) {
       vrm.lookAt.target = this.lookTarget;
@@ -278,13 +322,20 @@ export class Animator {
 
   trigger(name: GestureName): void {
     const current = this.reaction;
-    if (current?.name === name && this.elapsed - current.startedAt < REACTIONS[name].duration) {
+    if (current?.name === name && this.isPlaying(current)) {
       return;
     }
-    this.reaction = { name, startedAt: this.elapsed, variation: pickVariation(this.random) };
+    // She mirrors you: your hand on the right of the camera view is answered with her left hand.
+    const side: Side = this.tracking && this.attentionGoal.x > MIRROR_SIDE_THRESHOLD ? 'left' : 'right';
+    this.reaction = { name, startedAt: this.elapsed, variation: pickVariation(this.random), side, extraHold: 0 };
     this.idle.cancel();
     // People often blink as their expression changes.
     this.blinker.request(this.elapsed);
+  }
+
+  /** Whether your hand is still held up flat (open palm), so a high five keeps waiting for you. */
+  setHandHeld(held: boolean): void {
+    this.handHeld = held;
   }
 
   /** Show one expression at full strength for a moment, exactly as the model defines it. */
@@ -296,7 +347,8 @@ export class Animator {
   setThinking(thinking: boolean): void {
     if (thinking === this.thinking) return;
     this.thinking = thinking;
-    this.gaze.setHold(thinking ? thinkingGaze(this.random) : null);
+    this.thinkingLook = thinking ? thinkingGaze(this.random) : null;
+    this.thinkingSince = this.elapsed;
     if (thinking) {
       this.speech.clear();
       this.idle.cancel();
@@ -314,10 +366,8 @@ export class Animator {
       this.setThinking(false);
       this.speech.clear();
       this.idle.cancel();
-      this.gaze.setHold(LISTENING_GAZE);
       this.nextListenNodAt = this.elapsed + LISTEN_FIRST_NOD_S + this.random() * LISTEN_NOD_EXTRA_GAP_S * 0.5;
     } else {
-      this.gaze.setHold(null);
       this.nextListenNodAt = Infinity;
     }
     this.blinker.request(this.elapsed);
@@ -342,6 +392,11 @@ export class Animator {
     this.voiceShape = source;
   }
 
+  /** Where to learn that a stressed word is coming (true once per word, EMPHASIS_LEAD_S ahead). */
+  setVoiceStress(source: () => boolean): void {
+    this.voiceStress = source;
+  }
+
   /** Stop the current reply, for example when the connection drops. */
   stopSpeaking(): void {
     this.setThinking(false);
@@ -355,7 +410,11 @@ export class Animator {
 
   update(dt: number): void {
     this.elapsed += dt;
+    this.extendHighFive(dt);
     this.blinker.setAttentive(this.tracking);
+    this.gaze.setHold(
+      reactionGaze(this.elapsed, this.reaction) ?? (this.listening ? LISTENING_GAZE : this.thinking ? this.thinkingLook : null),
+    );
     const gaze = this.gaze.update(this.elapsed, dt, this.attentionGoal, this.tracking, (size) => {
       if (size > BLINK_ON_GAZE_JUMP) this.blinker.request(this.elapsed);
     });
@@ -370,6 +429,9 @@ export class Animator {
     }
     const busy = reacting || this.tracking || this.thinking || this.listening || line !== null;
     const idleAction = this.idle.update(this.elapsed, busy);
+    const handToChin = this.thinking && this.elapsed - this.thinkingSince >= THINKING_HAND_AFTER_S ? 1 : 0;
+    const stanceSpeed = handToChin > this.thinkingStance ? STANCE_IN_SPEED : STANCE_OUT_SPEED;
+    this.thinkingStance += (handToChin - this.thinkingStance) * dampFactor(stanceSpeed, dt);
     const target = targetPose(this.elapsed, this.reaction, gaze.head, {
       idleAction,
       attentive: this.tracking,
@@ -378,34 +440,54 @@ export class Animator {
       sinceEmphasis: this.elapsed - this.lastEmphasisAt,
       listening: this.listening,
       sinceListenNod: this.elapsed - this.lastListenNodAt,
+      weight: this.weightShift.update(this.elapsed),
+      thinkingStance: this.thinkingStance,
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;
     const resolved = previewing ? { [this.preview!.name]: 1 } : resolveExpressions(target.expressions, this.working);
     const expressions = line && !previewing ? speakingFaces(resolved, this.working) : resolved;
-    this.applyExpressions(expressions, dt, previewing);
+    this.applyExpressions(expressions, dt, previewing, previewing ? 0 : reactionWink(this.elapsed, this.reaction));
+  }
+
+  /** While your palm stays up, her high five keeps waiting (up to the reaction's limit). */
+  private extendHighFive(dt: number): void {
+    const reaction = this.reaction;
+    if (!reaction || !this.handHeld) return;
+    const { timing, holdWhileHeld } = REACTIONS[reaction.name];
+    if (!holdWhileHeld) return;
+    const speed = reaction.variation?.speed ?? 1;
+    const t = (this.elapsed - reaction.startedAt) * speed;
+    const extra = reaction.extraHold ?? 0;
+    const holdEnd = timing.notice + timing.raise + timing.hold;
+    // Only while still holding (allowing for this frame's step): once she has started lowering her
+    // hand, she finishes.
+    if (t > holdEnd + extra + dt * speed * 1.5) return;
+    reaction.extraHold = Math.min(holdWhileHeld, Math.max(extra, t - holdEnd + dt * speed));
   }
 
   private updateMouth(dt: number): void {
     const level = this.voiceLevel();
-    const goal = mouthGoal(this.voiceShape(), level);
+    const shape = this.voiceShape();
+    const goal = mouthGoal(shape, level);
     for (const name of VISEME_NAMES) {
       const speed = goal[name] > this.mouth[name] ? MOUTH_OPEN_SPEED : MOUTH_CLOSE_SPEED;
       this.mouth[name] += (goal[name] - this.mouth[name]) * dampFactor(speed, dt);
     }
-    if (
-      level > EMPHASIS_LEVEL &&
-      level > this.loudnessAverage * EMPHASIS_JUMP &&
-      this.elapsed - this.lastEmphasisAt > EMPHASIS_MIN_GAP_S
-    ) {
+    // Stressed words: known ahead from her vowel track when there is one, otherwise noticed as a
+    // sudden jump in loudness (which lands a little late).
+    const stressed =
+      shape !== null
+        ? this.voiceStress()
+        : level > EMPHASIS_LEVEL && level > this.loudnessAverage * EMPHASIS_JUMP;
+    if (stressed && this.elapsed - this.lastEmphasisAt > EMPHASIS_MIN_GAP_S) {
       this.lastEmphasisAt = this.elapsed;
     }
     this.loudnessAverage += (level - this.loudnessAverage) * dampFactor(2, dt);
   }
 
   private isPlaying(reaction: ActiveReaction): boolean {
-    const speed = reaction.variation?.speed ?? 1;
-    return (this.elapsed - reaction.startedAt) * speed < REACTIONS[reaction.name].duration;
+    return playing(this.elapsed, reaction) !== null;
   }
 
   /** Remove the look-at helper from the camera. Call when the model is replaced. */
@@ -434,7 +516,7 @@ export class Animator {
     }
   }
 
-  private applyExpressions(target: ExpressionPose, dt: number, previewing: boolean): void {
+  private applyExpressions(target: ExpressionPose, dt: number, previewing: boolean, wink: number): void {
     const manager = this.vrm.expressionManager;
     if (!manager) return;
 
@@ -459,6 +541,11 @@ export class Animator {
     // Blinking is applied directly (no smoothing) because it must be fast. It fades out on its own
     // while an emotion is showing, because blendBlinkWithEmotions (expressions.ts) sets that up at load.
     manager.setValue('blink', this.blinker.update(this.elapsed));
+    // A wink is quick, so like a blink it is applied directly rather than smoothed.
+    if (wink > 1e-3 || this.winkShown) {
+      manager.setValue(this.winkExpression, Math.max(this.expressions.get(this.winkExpression) ?? 0, wink));
+      this.winkShown = wink > 1e-3;
+    }
     // Her voice shapes her mouth on top of whatever the expression asks for (mouth shapes don't blend
     // with emotions the way blinks do, so the larger of the two wins).
     for (const name of VISEME_NAMES) {

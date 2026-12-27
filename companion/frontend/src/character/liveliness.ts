@@ -1,5 +1,5 @@
 import type { Attention } from './Animator';
-import type { ExpressionPose, PoseFrame } from './pose';
+import type { BonePose, ExpressionPose, PoseFrame } from './pose';
 
 /**
  * The small, irregular things that make her read as alive rather than animated: natural blinks,
@@ -216,11 +216,18 @@ function scale(a: Attention, s: number): Attention {
 // ---------------------------------------------------------------------------------------------
 // Idle actions: small things she does on her own when nothing is happening
 
+/** One moment of an idle action: offsets added to the idle pose, and expressions shown meanwhile. */
+export interface IdleActionFrame extends PoseFrame {
+  /** How far into the hand-on-hip stance, 0 to 1. */
+  confident?: number;
+}
+
 export interface IdleAction {
   duration: number;
-  /** Offsets added on top of the idle pose (bones) and expressions shown meanwhile. */
-  pose: (t: number) => PoseFrame;
+  pose: (t: number) => IdleActionFrame;
 }
+
+const RIGHT_FINGERS = ['Index', 'Middle', 'Ring', 'Little'] as const;
 
 export const IDLE_ACTIONS = {
   tiltLeft: {
@@ -254,6 +261,35 @@ export const IDLE_ACTIONS = {
     pose: (t) => {
       const e = envelope(t, 3.4, 0.9, 1.0);
       return { bones: { spine: [0, 0.03 * e, 0.05 * e], head: [0, -0.02 * e, -0.04 * e] }, expressions: {} };
+    },
+  },
+  fingers: {
+    // The hanging hand closes a little and relaxes again, one finger after another.
+    duration: 1.8,
+    pose: (t) => {
+      const bones: BonePose = {};
+      RIGHT_FINGERS.forEach((name, i) => {
+        const curl = Math.sin(Math.min(1, Math.max(0, (t - i * 0.08) / 1.4)) * Math.PI) * 0.35;
+        bones[`right${name}Proximal`] = [0, 0, curl];
+        bones[`right${name}Intermediate`] = [0, 0, curl * 0.8];
+      });
+      return { bones, expressions: {} };
+    },
+  },
+  wrist: {
+    // A small wrist adjustment on each hand, the way people shift a hand that has been still too long.
+    duration: 2.2,
+    pose: (t) => {
+      const e = envelope(t, 2.2, 0.6, 0.8);
+      return { bones: { rightHand: [0.25 * e, 0, -0.1 * e], leftHand: [0.12 * e, 0.1 * e, 0] }, expressions: {} };
+    },
+  },
+  confident: {
+    // A while with her hand on her hip, then back to relaxed.
+    duration: 9,
+    pose: (t) => {
+      const e = envelope(t, 9, 1.0, 1.1);
+      return { bones: { head: [-0.02 * e, 0, -0.04 * e] }, expressions: { Confident: 0.3 * e }, confident: e };
     },
   },
 } satisfies Record<string, IdleAction>;
@@ -298,6 +334,45 @@ export class IdleScheduler {
   /** Stop the current action, for example when a reaction starts. */
   cancel(): void {
     this.active = null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Weight shifts
+
+const SHIFT_MIN_GAP_S = 8;
+const SHIFT_EXTRA_GAP_S = 7; // a new shift every 8-15 s
+const SHIFT_S = 1.8; // how long moving her weight takes
+
+/**
+ * Which leg she stands on: -1 to 1, changing every 8-15 seconds with a slow, eased shift. Usually to
+ * the other side, now and then back to standing evenly.
+ */
+export class WeightShift {
+  private from = 0;
+  private to: number;
+  private startedAt = 0;
+  private nextAt: number;
+
+  constructor(private readonly random: Random = Math.random) {
+    this.to = (random() < 0.5 ? -1 : 1) * (0.5 + random() * 0.5);
+    this.nextAt = SHIFT_MIN_GAP_S + random() * SHIFT_EXTRA_GAP_S;
+  }
+
+  update(now: number): number {
+    if (now >= this.nextAt) {
+      this.from = this.value(now);
+      // To the other leg; now and then back to standing evenly (but never evenly twice in a row).
+      const side = this.to > 0 ? -1 : this.to < 0 ? 1 : this.random() < 0.5 ? -1 : 1;
+      this.to = this.to !== 0 && this.random() < 0.2 ? 0 : side * (0.5 + this.random() * 0.5);
+      this.startedAt = now;
+      this.nextAt = now + SHIFT_MIN_GAP_S + this.random() * SHIFT_EXTRA_GAP_S;
+    }
+    return this.value(now);
+  }
+
+  private value(now: number): number {
+    return this.from + (this.to - this.from) * smoothstep((now - this.startedAt) / SHIFT_S);
   }
 }
 

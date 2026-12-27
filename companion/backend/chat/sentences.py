@@ -8,6 +8,10 @@ Small models are not perfectly obedient, so this is forgiving:
 - a sentence without a tag keeps the emotion of the one before it;
 - unknown tags ("[laughs]") and actions in asterisks ("*smiles*") are dropped from the text;
 - markdown symbols and emoji are removed, because the text will be spoken.
+
+To make her start talking sooner, the first sentence of a reply can be handed on at a comma (or
+semicolon, colon, dash) once it has a few words: her voice starts on that clause while the model is
+still writing the rest. Later sentences don't need this; they are voiced while earlier ones play.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ _MARKDOWN = re.compile(r"[*_`#>~]|^\s*[-\u2022]\s+", re.MULTILINE)
 # Emoji and pictographs, which a speech engine would read out or stumble on.
 _EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\ufe0f\u200d]")
 _SPACES = re.compile(r"\s+")
+# End of a clause: a comma, semicolon, colon or dash followed by a space ("1,000" stays whole).
+_CLAUSE_END = re.compile(r"[,;:\u2014]\s+")
 
 
 @dataclass(frozen=True)
@@ -36,9 +42,13 @@ class Sentence:
 
 
 class SentenceSplitter:
-    def __init__(self) -> None:
+    def __init__(self, first_clause_words: int = 0) -> None:
+        """`first_clause_words`: hand on the first sentence at a clause break once it has this many
+        words (0 = never split at clauses)."""
         self._buffer = ""
         self._emotion: str | None = None
+        self._first_clause_words = first_clause_words
+        self._handed_on = 0
 
     def feed(self, text: str) -> list[Sentence]:
         """Add streamed text. Returns any sentences that are now complete."""
@@ -49,6 +59,7 @@ class SentenceSplitter:
             sentence = self._clean(piece)
             if sentence:
                 out.append(sentence)
+                self._handed_on += 1
         return out
 
     def finish(self) -> list[Sentence]:
@@ -69,6 +80,11 @@ class SentenceSplitter:
             if self._buffer[: match.start()].strip() and not _TAG.fullmatch(self._buffer[: match.start()].strip()):
                 if normalize_emotion(match.group(1)):
                     candidates.append(match.start())
+                    break
+        if self._handed_on == 0 and self._first_clause_words > 0:
+            for match in _CLAUSE_END.finditer(self._buffer):
+                if len(_TAG.sub(" ", self._buffer[: match.start()]).split()) >= self._first_clause_words:
+                    candidates.append(match.end())
                     break
         return min(candidates) if candidates else None
 
