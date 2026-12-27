@@ -90,20 +90,27 @@ speech-to-text with faster-whisper, her voice with Kokoro.
       and a full 5-minute conversation with each.
 - Done when: a 5-minute conversation feels natural.
 
-## Phase 4: Perception (face and body)
+## Phase 4: Perception (face and body) (done)
 
 She can see you, not just your hands. MediaPipe Face Landmarker (478 points, 52 expression scores,
 head rotation) and Pose Landmarker run beside the gesture recognizer on the same camera thread.
 These produce cues; Phase 5 decides what to do with them.
 
-- [ ] Presence: someone is there, has just arrived, or has left.
-- [ ] Head direction: facing her, looking away, coming back.
-- [ ] Face cues: smile, raised eyebrows, head tilt, nod, shake.
-- [ ] Upper-body cues: shrug, leaning in or back, crossed arms, which way you are pointing.
-- [ ] Smoothing and a short per-person calibration (neutral face, normal distance), so cues hold
-      across lighting and people.
-- [ ] First reactions: she smiles back, mirrors a small head tilt, nods back.
-- [ ] Mirror mode toggle: your expressions and head drive hers directly.
+- [x] Presence: someone is there, has just arrived, or has left. Face and body together, so
+      turning your head away is not leaving while your shoulders are still in view.
+- [x] Head direction: facing her, looking away (after 1 s), coming back. Angles come from the eye
+      corners and nose tip, which talking doesn't move, so speech doesn't read as nodding.
+- [x] Face cues: smile, raised eyebrows, head tilt, nod, shake.
+- [x] Upper-body cues: shrug, leaning in or back (from face size), crossed arms, which way you are
+      pointing (up, down, left, right, or at her; sent with each hand, used from Phase 6).
+- [x] Smoothing and a short per-person calibration: your neutral face, head angle and distance are
+      learned in the first 2 s after you sit down, then follow slowly while you are calm.
+- [x] First reactions: she smiles back, echoes a small head tilt, nods back, looks curious at
+      raised brows, and looks at where your face is.
+- [x] Mirror mode toggle: your expressions and head drive hers directly.
+- [x] Face and body are optional: without their models (or with `FACE_ENABLED=false` /
+      `BODY_ENABLED=false`) hands work as before.
+- [x] Tried with the real camera (thresholds live in `backend/vision/face.py` and `body.py`).
 - Done when: she reliably notices you sit down, look away and come back, and answers a smile.
 
 ## Phase 5: Attention engine

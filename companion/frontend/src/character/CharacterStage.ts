@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import type { GestureName, Point2D } from '../vision/types';
+import type { CueName, FaceState, GestureName, Point2D } from '../vision/types';
 import { Animator } from './Animator';
 import {
   addSpeakingFaces,
@@ -14,13 +14,14 @@ import {
   repairEmptyEmotions,
 } from './expressions';
 import { type BodyHeights, type Framing, fitDistance, framingBox, measureBody } from './framing';
+import { cueExpressionNames } from './cues';
 import { reactionExpressionNames } from './reactions';
 
 const CAMERA_FOV = 30;
 const MAX_FRAME_DT = 0.1;
 
 /** Every expression name any reaction asks for, so we can report which ones the model lacks. */
-const WANTED_EXPRESSIONS = reactionExpressionNames();
+const WANTED_EXPRESSIONS = [...new Set([...reactionExpressionNames(), ...cueExpressionNames()])];
 
 /**
  * Owns the three.js scene: renderer, camera, light, and the loaded VRM character.
@@ -40,6 +41,7 @@ export class CharacterStage {
   private voiceLevel: () => number = () => 0;
   private voiceShape: () => MouthShape | null = () => null;
   private voiceStress: () => boolean = () => false;
+  private mirror = false;
   private disposed = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -107,6 +109,7 @@ export class CharacterStage {
     this.animator.setVoiceLevel(this.voiceLevel);
     this.animator.setVoiceShape(this.voiceShape);
     this.animator.setVoiceStress(this.voiceStress);
+    this.animator.setMirror(this.mirror);
     this.applyFraming();
 
     return describeModel(vrm, repaired, WANTED_EXPRESSIONS);
@@ -120,6 +123,22 @@ export class CharacterStage {
 
   triggerReaction(name: GestureName): void {
     this.animator?.trigger(name);
+  }
+
+  /** Something she noticed about you (smile, nod, sat down...). */
+  notice(name: CueName): void {
+    this.animator?.notice(name);
+  }
+
+  /** Your face this frame (or null), so she looks at you and echoes a head tilt. */
+  setFace(face: FaceState | null): void {
+    this.animator?.setFace(face);
+  }
+
+  /** Mirror mode: your face and head drive hers. Kept across model reloads. */
+  setMirror(on: boolean): void {
+    this.mirror = on;
+    this.animator?.setMirror(on);
   }
 
   /** Whether your palm is still held up, so her high five keeps waiting. */

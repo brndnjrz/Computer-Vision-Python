@@ -15,13 +15,28 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 
-import { type ConnectionState, GESTURE_LABELS, type GestureEvent, type VisionUpdate } from '../vision/types';
+import {
+  type ConnectionState,
+  CUE_LABELS,
+  type CueEvent,
+  type FeatureState,
+  GESTURE_LABELS,
+  type GestureEvent,
+  type VisionUpdate,
+} from '../vision/types';
 
 interface VisionPanelProps {
   connection: ConnectionState;
   latest: VisionUpdate | null;
   recentEvents: GestureEvent[];
+  /** Things she noticed about you, newest first. */
+  recentCues?: CueEvent[];
+  /** Mirror mode: your face and head drive hers. */
+  mirrorOn?: boolean;
+  onMirrorChange?: (on: boolean) => void;
 }
+
+const DOWNLOAD_HINT = 'Run uv run python scripts/download_model.py in companion/backend; it turns on within a few seconds.';
 
 const CONNECTION_CHIP: Record<ConnectionState, { label: string; color: 'default' | 'success' | 'error' }> = {
   connecting: { label: 'Connecting', color: 'default' },
@@ -30,7 +45,14 @@ const CONNECTION_CHIP: Record<ConnectionState, { label: string; color: 'default'
 };
 
 /** Status of the camera pipeline: connection, detected hands, recent gestures and a live preview. */
-export function VisionPanel({ connection, latest, recentEvents }: VisionPanelProps) {
+export function VisionPanel({
+  connection,
+  latest,
+  recentEvents,
+  recentCues = [],
+  mirrorOn = false,
+  onMirrorChange,
+}: VisionPanelProps) {
   const [showPreview, setShowPreview] = useState(false);
   const chip = CONNECTION_CHIP[connection];
   const status = latest?.status;
@@ -46,8 +68,16 @@ export function VisionPanel({ connection, latest, recentEvents }: VisionPanelPro
 
       <VisionBody connection={connection} latest={latest} />
 
+      {status?.state === 'running' && latest && <Perception latest={latest} />}
+
       {status?.state === 'running' && (
         <>
+          {onMirrorChange && latest?.perception?.face === 'ready' && (
+            <FormControlLabel
+              control={<Switch size="small" checked={mirrorOn} onChange={(_, v) => onMirrorChange(v)} />}
+              label="Mirror me (your face drives hers)"
+            />
+          )}
           <FormControlLabel
             control={<Switch size="small" checked={showPreview} onChange={(_, v) => setShowPreview(v)} />}
             label="Camera preview"
@@ -55,6 +85,20 @@ export function VisionPanel({ connection, latest, recentEvents }: VisionPanelPro
           {showPreview && (
             <Box component="img" src="/api/video" alt="Camera preview" sx={{ width: '100%', borderRadius: 1, mt: 1 }} />
           )}
+        </>
+      )}
+
+      {recentCues.length > 0 && (
+        <>
+          <Divider sx={{ my: 1.5 }} />
+          <Typography variant="subtitle2">She noticed</Typography>
+          <List dense disablePadding>
+            {recentCues.map((cue) => (
+              <ListItem key={cue.id} disableGutters>
+                <ListItemText primary={CUE_LABELS[cue.name]} />
+              </ListItem>
+            ))}
+          </List>
         </>
       )}
 
@@ -136,4 +180,66 @@ function VisionBody({ connection, latest }: Pick<VisionPanelProps, 'connection' 
       )}
     </Box>
   );
+}
+
+const FEATURE_NOTE: Record<Exclude<FeatureState, 'ready'>, string> = {
+  off: 'switched off',
+  missing: 'model not downloaded',
+  error: 'could not load (see the backend log)',
+};
+
+/** What she can see of you beyond your hands: face and body, or why she can't. */
+function Perception({ latest }: { latest: VisionUpdate }) {
+  const status = latest.perception;
+  if (!status) return null;
+  const { face, body } = latest;
+  const missing = status.face === 'missing' || status.body === 'missing';
+
+  return (
+    <Box mt={0.5}>
+      {status.face === 'ready' ? (
+        <Typography variant="body2">Face: {describeFace(latest)}</Typography>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          Face tracking: {FEATURE_NOTE[status.face]}
+        </Typography>
+      )}
+      {status.body === 'ready' ? (
+        <Typography variant="body2">Body: {describeBody(body ?? null)}</Typography>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          Body tracking: {FEATURE_NOTE[status.body]}
+        </Typography>
+      )}
+      {missing && (
+        <Typography variant="caption" color="text.secondary" component="p">
+          {DOWNLOAD_HINT}
+        </Typography>
+      )}
+      {face && !face.detected && latest.present && status.face === 'ready' && (
+        <Typography variant="caption" color="text.secondary" component="p">
+          She knows you're still there.
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+function describeFace(latest: VisionUpdate): string {
+  const face = latest.face;
+  if (!face || !face.detected) return latest.present ? 'turned away' : 'nobody there';
+  if (!face.calibrated) return 'learning your face...';
+  const parts = [face.facing ? 'looking at her' : 'looking away'];
+  if (face.smile > 0.35) parts.push('smiling');
+  if (face.brows > 0.3) parts.push('eyebrows up');
+  if (Math.abs(face.roll) > 12) parts.push('head tilted');
+  return parts.join(', ');
+}
+
+function describeBody(body: VisionUpdate['body']): string {
+  if (!body || !body.visible) return 'shoulders not in view';
+  const parts = ['in view'];
+  if (body.shrugging) parts.push('shrugging');
+  if (body.arms_crossed) parts.push('arms crossed');
+  return parts.join(', ');
 }

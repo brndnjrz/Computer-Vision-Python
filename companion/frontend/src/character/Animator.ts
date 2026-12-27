@@ -1,7 +1,8 @@
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import * as THREE from 'three';
 
-import type { GestureName, Point2D } from '../vision/types';
+import type { CueName, FaceState, GestureName, Point2D } from '../vision/types';
+import { type ActiveCue, CUE_RESPONSES, type CueFrame, cueFrame, faceAttention, mirrorFace, mirrorHead, tiltEcho } from './cues';
 import {
   CLOSED_MOUTH,
   type MouthShape,
@@ -175,7 +176,16 @@ export interface PoseContext {
   weight?: number;
   /** How far her hand has come up to her chin while thinking, 0 to 1. */
   thinkingStance?: number;
+  /** A response to something she noticed about you (smiling back, nodding back...). */
+  cue?: CueFrame | null;
+  /** Her head tilt echoing yours (radians on head z). */
+  tilt?: number;
+  /** Mirror mode: your face and head drive hers. Arms still idle and react to gestures. */
+  mirror?: FaceState | null;
 }
+
+// While she is talking, a response to you shows at this share, so it doesn't drown her own emotion.
+const CUE_WHILE_TALKING = 0.5;
 
 const THINKING_HEAD: Rotation = [-0.05, 0, 0.06];
 const LISTENING_HEAD: Rotation = [0.03, 0, -0.04]; // chin a touch down, head tilted: leaning in
@@ -248,6 +258,16 @@ export function targetPose(
     expressions = { ...(context.attentive ? ATTENTIVE_FACE : RESTING_FACE), ...(action?.expressions ?? {}) };
   }
 
+  const cue = context.cue;
+  if (cue) {
+    const share = context.line || context.listening ? CUE_WHILE_TALKING : 1;
+    bones = addBones(bones, cue.bones, cue.weight);
+    expressions = mixFaces(expressions, cue.expressions, cue.weight * share);
+  }
+  if (context.tilt) {
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [0, 0, context.tilt]) };
+  }
+
   const gesture = playing(elapsed, reaction);
   if (gesture) {
     const { definition, moment, variation, side } = gesture;
@@ -258,6 +278,10 @@ export function targetPose(
     expressions = mixFaces(expressions, scaleEmotions(definition.face(moment), variation.intensity), moment.face);
   }
 
+  if (context.mirror) {
+    // Your head replaces hers (no extra turn toward where she looks), and your face replaces her expression.
+    return { bones: { ...bones, ...mirrorHead(context.mirror) }, expressions: mirrorFace(context.mirror) };
+  }
   return { bones: addBones(bones, attentionOffsets(attention)), expressions };
 }
 
@@ -288,6 +312,9 @@ export class Animator {
   private thinkingLook: Attention | null = null;
   private thinkingStance = 0;
   private preview: { name: string; until: number } | null = null;
+  private cue: ActiveCue | null = null;
+  private face: FaceState | null = null;
+  private mirror = false;
   private thinking = false;
   private listening = false;
   private nextListenNodAt = Infinity;
@@ -331,6 +358,30 @@ export class Animator {
     this.idle.cancel();
     // People often blink as their expression changes.
     this.blinker.request(this.elapsed);
+  }
+
+  /** She noticed something about you (a smile, a nod, you sat down...) and may respond. */
+  notice(name: CueName): void {
+    if (name === 'left') {
+      this.face = null;
+      return;
+    }
+    if (!CUE_RESPONSES[name]) return;
+    const current = this.cue;
+    if (current?.name === name && cueFrame(this.elapsed, current) !== null) return;
+    this.cue = { name, startedAt: this.elapsed };
+    this.idle.cancel();
+    if (name === 'arrived' || name === 'looked_back') this.blinker.request(this.elapsed);
+  }
+
+  /** Your face this frame, or null when face tracking is not running. She looks at you and echoes a tilt. */
+  setFace(face: FaceState | null): void {
+    this.face = face?.detected ? face : null;
+  }
+
+  /** Mirror mode: your expressions and head drive hers directly. */
+  setMirror(on: boolean): void {
+    this.mirror = on;
   }
 
   /** Whether your hand is still held up flat (open palm), so a high five keeps waiting for you. */
@@ -412,10 +463,15 @@ export class Animator {
     this.elapsed += dt;
     this.extendHighFive(dt);
     this.blinker.setAttentive(this.tracking);
+    const cue = cueFrame(this.elapsed, this.cue);
+    // With your face in view she looks at you, not just straight ahead. Your hand still wins.
+    const you = this.face ? faceAttention(this.face.position) : LISTENING_GAZE;
     this.gaze.setHold(
-      reactionGaze(this.elapsed, this.reaction) ?? (this.listening ? LISTENING_GAZE : this.thinking ? this.thinkingLook : null),
+      reactionGaze(this.elapsed, this.reaction) ??
+        (this.listening ? you : this.thinking ? this.thinkingLook : cue?.eyeContact ? you : null),
     );
-    const gaze = this.gaze.update(this.elapsed, dt, this.attentionGoal, this.tracking, (size) => {
+    const goal = this.tracking ? this.attentionGoal : you;
+    const gaze = this.gaze.update(this.elapsed, dt, goal, this.tracking, (size) => {
       if (size > BLINK_ON_GAZE_JUMP) this.blinker.request(this.elapsed);
     });
     this.lookTarget.position.set(gaze.eyes.x * 0.6, gaze.eyes.y * 0.4, 0);
@@ -427,7 +483,8 @@ export class Animator {
       this.lastListenNodAt = this.elapsed;
       this.nextListenNodAt = this.elapsed + LISTEN_NOD_MIN_GAP_S + this.random() * LISTEN_NOD_EXTRA_GAP_S;
     }
-    const busy = reacting || this.tracking || this.thinking || this.listening || line !== null;
+    const mirroring = this.mirror && this.face !== null;
+    const busy = reacting || this.tracking || this.thinking || this.listening || line !== null || cue !== null || mirroring;
     const idleAction = this.idle.update(this.elapsed, busy);
     const handToChin = this.thinking && this.elapsed - this.thinkingSince >= THINKING_HAND_AFTER_S ? 1 : 0;
     const stanceSpeed = handToChin > this.thinkingStance ? STANCE_IN_SPEED : STANCE_OUT_SPEED;
@@ -442,12 +499,21 @@ export class Animator {
       sinceListenNod: this.elapsed - this.lastListenNodAt,
       weight: this.weightShift.update(this.elapsed),
       thinkingStance: this.thinkingStance,
+      cue,
+      tilt: this.face?.calibrated ? tiltEcho(this.face.roll) : 0,
+      mirror: mirroring ? this.face : null,
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;
     const resolved = previewing ? { [this.preview!.name]: 1 } : resolveExpressions(target.expressions, this.working);
     const expressions = line && !previewing ? speakingFaces(resolved, this.working) : resolved;
-    this.applyExpressions(expressions, dt, previewing, previewing ? 0 : reactionWink(this.elapsed, this.reaction));
+    this.applyExpressions(
+      expressions,
+      dt,
+      previewing,
+      previewing ? 0 : reactionWink(this.elapsed, this.reaction),
+      mirroring && !previewing,
+    );
   }
 
   /** While your palm stays up, her high five keeps waiting (up to the reaction's limit). */
@@ -516,7 +582,13 @@ export class Animator {
     }
   }
 
-  private applyExpressions(target: ExpressionPose, dt: number, previewing: boolean, wink: number): void {
+  private applyExpressions(
+    target: ExpressionPose,
+    dt: number,
+    previewing: boolean,
+    wink: number,
+    yourBlinks = false,
+  ): void {
     const manager = this.vrm.expressionManager;
     if (!manager) return;
 
@@ -540,7 +612,9 @@ export class Animator {
 
     // Blinking is applied directly (no smoothing) because it must be fast. It fades out on its own
     // while an emotion is showing, because blendBlinkWithEmotions (expressions.ts) sets that up at load.
-    manager.setValue('blink', this.blinker.update(this.elapsed));
+    // In mirror mode your blinks are hers (blinkLeft and blinkRight come with the expressions).
+    const blink = this.blinker.update(this.elapsed);
+    if (!yourBlinks) manager.setValue('blink', blink);
     // A wink is quick, so like a blink it is applied directly rather than smoothed.
     if (wink > 1e-3 || this.winkShown) {
       manager.setValue(this.winkExpression, Math.max(this.expressions.get(this.winkExpression) ?? 0, wink));
