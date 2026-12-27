@@ -28,6 +28,52 @@ export function mouthAt(track: MouthTrack, seconds: number): MouthShape {
   return shape;
 }
 
+// A stressed syllable: the mouth opens clearly wider than usual for this sentence, at a local peak.
+const STRESS_SMOOTH_FRAMES = 1; // average with this many frames either side
+const STRESS_PEAK_FRAMES = 6; // the widest point within this many frames either side (about 0.12 s)
+const STRESS_MIN_OPEN = 0.25;
+const STRESS_ABOVE_AVERAGE = 1.3; // compared with the typical syllable
+const STRESS_MIN_GAP_S = 0.7;
+// Every sentence already starts with a small nod (Animator), so stresses this early are skipped.
+const STRESS_SKIP_START_S = 0.5;
+
+/**
+ * When (seconds into the sentence) she stresses a word, judged from how wide her mouth opens.
+ * Known as soon as the sentence arrives, so her nods can be timed to land on the word, not after it.
+ */
+export function stressPoints(track: MouthTrack): number[] {
+  const open = track.rows.map((row) => row.reduce((sum, v) => sum + v, 0) / 100);
+  const smooth = open.map((_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let j = i - STRESS_SMOOTH_FRAMES; j <= i + STRESS_SMOOTH_FRAMES; j += 1) {
+      if (j >= 0 && j < open.length) {
+        sum += open[j];
+        count += 1;
+      }
+    }
+    return sum / count;
+  });
+  const isPeak = (i: number, reach: number): boolean => {
+    for (let j = Math.max(0, i - reach); j <= Math.min(smooth.length - 1, i + reach); j += 1) {
+      if (smooth[j] > smooth[i] || (smooth[j] === smooth[i] && j < i)) return false;
+    }
+    return true;
+  };
+  // Each syllable's widest moment; a stressed one opens clearly wider than the typical syllable.
+  const syllables = smooth.map((_, i) => i).filter((i) => smooth[i] > 0.05 && isPeak(i, 3));
+  if (syllables.length === 0) return [];
+  const typical = syllables.reduce((sum, i) => sum + smooth[i], 0) / syllables.length;
+  const points: number[] = [];
+  for (const i of syllables) {
+    const t = i / track.fps;
+    if (t < STRESS_SKIP_START_S || smooth[i] < STRESS_MIN_OPEN || smooth[i] < typical * STRESS_ABOVE_AVERAGE) continue;
+    if (!isPeak(i, STRESS_PEAK_FRAMES)) continue;
+    if (points.length === 0 || t - points[points.length - 1] >= STRESS_MIN_GAP_S) points.push(t);
+  }
+  return points;
+}
+
 export interface PlayerLike {
   unlock(): void;
   /** Queue sentence `index`. `onStart` runs when it actually begins playing. Rejects if it can't be decoded. */
@@ -40,6 +86,11 @@ export interface PlayerLike {
   playing(): boolean;
   /** Her mouth shape right now, from the sentence's track (null without one: then loudness drives it). */
   shape(): MouthShape | null;
+  /**
+   * True once for each stressed word, `lead` seconds before you hear it (needs the sentence's mouth
+   * track). Lets her nod land on the word.
+   */
+  takeStress(lead: number): boolean;
 }
 
 function decodeBase64(data: string): ArrayBuffer {
@@ -56,6 +107,8 @@ export class VoicePlayer implements PlayerLike {
     { buffer: AudioBuffer; onStart: (duration: number) => void; mouth: MouthTrack | null }
   >();
   private mouth: MouthTrack | null = null;
+  private stresses: number[] = [];
+  private nextStress = 0;
   private startedAt = 0;
   private nextIndex = 0;
   private source: AudioBufferSourceNode | null = null;
@@ -99,9 +152,20 @@ export class VoicePlayer implements PlayerLike {
 
   shape(): MouthShape | null {
     if (!this.context || !this.source || !this.mouth) return null;
+    return mouthAt(this.mouth, this.heardTime(this.context));
+  }
+
+  takeStress(lead: number): boolean {
+    if (!this.context || !this.source || this.nextStress >= this.stresses.length) return false;
+    if (this.heardTime(this.context) < this.stresses[this.nextStress] - lead) return false;
+    this.nextStress += 1;
+    return true;
+  }
+
+  /** Seconds into the current sentence that you are hearing right now. */
+  private heardTime(context: AudioContext): number {
     // The sound you hear trails what the audio graph is playing by the output latency.
-    const heard = this.context.currentTime - this.startedAt - (this.context.outputLatency || 0);
-    return mouthAt(this.mouth, heard);
+    return context.currentTime - this.startedAt - (context.outputLatency || 0);
   }
 
   playing(): boolean {
@@ -132,6 +196,8 @@ export class VoicePlayer implements PlayerLike {
     };
     this.source = source;
     this.mouth = item.mouth;
+    this.stresses = item.mouth ? stressPoints(item.mouth) : [];
+    this.nextStress = 0;
     this.startedAt = this.context.currentTime;
     source.start(this.startedAt);
     item.onStart(item.buffer.duration);

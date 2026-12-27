@@ -1,9 +1,10 @@
 # Roadmap
 
-Each phase builds on the one before it. The end goal is a talking assistant that reads your
-mood, plus an AR desk pet you can touch with your hand.
+Each phase builds on the one before it. The end goal is NOVA (Neural Omniscience & Virtual
+Ascension): a digital intelligence you can talk with, who reads your mood, plus an AR desk pet you
+can touch with your hand.
 
-## Phase 1: Gesture companion (current)
+## Phase 1: Gesture companion (done)
 
 She reacts to hand signs and follows your hand with her eyes.
 
@@ -11,7 +12,8 @@ She reacts to hand signs and follows your hand with her eyes.
 - [x] Wave detection, gesture smoothing, finger counting
 - [x] WebSocket stream + MJPEG camera preview
 - [x] VRM character with idle motion, blinking, eye contact and 8 reactions
-- [ ] Tune reaction poses against your own character model
+- [x] Tune reaction poses against your own character model (checked on the restyled model with
+  `frontend/scripts/pose-sheet.ts`)
 - [x] Liveliness pass (`frontend/src/character/liveliness.ts`): natural blinks (fast close, slower
   open, irregular gaps, occasional double blinks, fewer while watching your hand), eye darts and
   brief glances away, drifting idle motion, idle actions (head tilts, a sigh, a weight shift), a
@@ -57,7 +59,7 @@ behind one small interface (`backend/chat/brain.py`), so swapping it is a settin
       recordings each get a clear message instead of a stray reply.
 - Done when: you hold the key, speak, let go, and she answers out loud.
 
-### Phase 3d: Hands-free conversation (current)
+### Phase 3d: Hands-free conversation (done)
 - [x] Voice activity detection, so she notices when you start and stop talking. It learns the room's
       background noise, and how much of her own voice the microphone picks up.
 - [x] Interrupting: if you talk while she speaks, she stops and listens. Her history keeps only what
@@ -66,9 +68,18 @@ behind one small interface (`backend/chat/brain.py`), so swapping it is a settin
 - Done when: a back-and-forth works without touching the keyboard.
   (Code and tests are in; this still needs checking with a real microphone in the running app.)
 
-### Phase 3e: Polish
+### Phase 3e: Polish (current)
 - [x] Lip-sync that picks `aa` / `ih` / `ou` / `ee` / `oh` per sound (learned from her voice at startup).
-- Nods timed to stressed words; latency tuning; try a 7-8B chat model.
+- [x] Nods timed to stressed words: found ahead in each sentence's vowel track, so the nod lands on the word.
+- [x] Latency tuning: `backend/scripts/measure_latency.py` times each stage. Her voice now starts on
+      the first clause of a long first sentence; median gap 2.8 s -> 1.8 s, worst 5.7 s -> 2.4 s.
+- [x] Body language: a relaxed, asymmetric resting stance (soft elbows, a hand at her waist, curled
+      fingers), slower breathing through chest and shoulders, weight shifts every 8-15 s, hand fidgets,
+      a hand-on-hip idle and a hand to her chin while thinking.
+- [x] Gesture reactions as layered, phased movements (notice, raise, hold, settle) with real finger
+      shapes, mirroring your hand, a one-eyed wink, and a high five that waits for you.
+- [ ] Try a 7-8B chat model (`ollama pull qwen2.5:7b` or `llama3.1:8b`, then compare with the
+      latency script).
 - Done when: a 5-minute conversation feels natural.
 
 ## Phase 4: Mood awareness

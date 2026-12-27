@@ -50,7 +50,7 @@ function renderPanel(
 describe('ChatPanel', () => {
   it('invites you to say hi when nothing has been said yet', () => {
     renderPanel(ready);
-    expect(screen.getByText(/Say hi to Nova/)).toBeInTheDocument();
+    expect(screen.getByText(/Say hi to NOVA/)).toBeInTheDocument();
     expect(screen.getByText('llama3.2')).toBeInTheDocument();
   });
 
@@ -72,7 +72,7 @@ describe('ChatPanel', () => {
       ],
     };
     const { onSend } = renderPanel(busy);
-    expect(screen.getByLabelText('Nova is thinking')).toBeInTheDocument();
+    expect(screen.getByLabelText('NOVA is thinking')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Message'), 'again{Enter}');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();

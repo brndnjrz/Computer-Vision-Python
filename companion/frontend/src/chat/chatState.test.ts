@@ -11,7 +11,7 @@ const ready: ChatAction = {
   message: {
     type: 'status',
     status: { state: 'ready', model: 'llama3.2', detail: null },
-    companion: 'Nova',
+    companion: 'NOVA',
     voice: { state: 'ready', voice: 'af_heart', detail: null },
     hearing: { state: 'ready', model: 'small.en', detail: null },
   },

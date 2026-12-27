@@ -1,6 +1,7 @@
 import { Box, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import { EMPHASIS_LEAD_S } from './character/Animator';
 import type { CharacterStage } from './character/CharacterStage';
 import { useChatSocket } from './chat/useChatSocket';
 import type { ModelInfo } from './character/expressions';
@@ -29,6 +30,7 @@ export function App() {
   // These run for every camera frame, so they talk to the 3D stage directly instead of via React state.
   const handleUpdate = useCallback((update: VisionUpdate) => {
     stageRef.current?.setAttention(update.hands[0]?.palm ?? null);
+    stageRef.current?.setHandHeld(update.hands.some((hand) => hand.gesture === 'open_palm'));
   }, []);
   const handleEvent = useCallback((event: GestureEvent) => {
     stageRef.current?.triggerReaction(event.name);
@@ -51,6 +53,7 @@ export function App() {
       setModelInfo(info);
       stageRef.current?.setVoiceLevel(() => player.level());
       stageRef.current?.setVoiceShape(() => player.shape());
+      stageRef.current?.setVoiceStress(() => player.takeStress(EMPHASIS_LEAD_S));
     },
     [player],
   );

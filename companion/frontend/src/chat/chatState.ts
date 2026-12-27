@@ -26,7 +26,7 @@ export const INITIAL_CHAT: ChatState = {
   status: null,
   voice: null,
   hearing: null,
-  companion: 'Nova',
+  companion: 'NOVA',
   entries: [],
   busy: false,
   nextId: 1,

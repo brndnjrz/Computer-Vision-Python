@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mouthAt } from './VoicePlayer';
+import { mouthAt, stressPoints } from './VoicePlayer';
 
 const track = { fps: 50, rows: [[0, 0, 0, 0, 0], [100, 0, 0, 0, 0], [0, 0, 80, 0, 0]] };
 
@@ -18,5 +18,36 @@ describe('mouthAt', () => {
   it('is closed before and after the sentence', () => {
     expect(mouthAt(track, -0.1)).toEqual({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
     expect(mouthAt(track, 5)).toEqual({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
+  });
+});
+
+describe('stressPoints', () => {
+  const FPS = 50;
+  /** A sentence of syllables: mouth opening `open` (0-1) for each 0.2 s, as an "aa" track. */
+  function syllables(open: number[]) {
+    const rows: number[][] = [];
+    for (const o of open) {
+      for (let i = 0; i < 10; i += 1) rows.push([Math.round(o * 100 * Math.sin((i / 10) * Math.PI)), 0, 0, 0, 0]);
+    }
+    return { rows, fps: FPS };
+  }
+
+  it('finds the syllables that open clearly wider than the rest', () => {
+    const track = syllables([0.3, 0.3, 0.3, 0.3, 0.75, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.8, 0.3, 0.3]);
+    const points = stressPoints(track);
+    expect(points).toHaveLength(2);
+    expect(points[0]).toBeCloseTo(0.9, 1); // the middle of syllable 5
+    expect(points[1]).toBeCloseTo(2.3, 1);
+  });
+
+  it('finds nothing in even speech or silence, and skips the very start', () => {
+    expect(stressPoints(syllables([0.4, 0.4, 0.4, 0.4, 0.4, 0.4]))).toEqual([]);
+    expect(stressPoints({ rows: [[0, 0, 0, 0, 0]], fps: FPS })).toEqual([]);
+    expect(stressPoints(syllables([0.9, 0.3, 0.3, 0.3, 0.3]))).toEqual([]);
+  });
+
+  it('keeps stresses at least 0.7 s apart', () => {
+    const points = stressPoints(syllables([0.3, 0.3, 0.3, 0.8, 0.3, 0.8, 0.3, 0.3, 0.3, 0.3]));
+    expect(points).toHaveLength(1);
   });
 });

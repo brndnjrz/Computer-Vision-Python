@@ -43,7 +43,7 @@ class Settings(BaseModel):
     # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=llama3.2:3b etc. picks another one.
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.2"
-    companion_name: str = "Nova"
+    companion_name: str = "NOVA"
 
     # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
     # af_bella, af_nicole, af_sky, bf_emma, ...) or a mix such as "af_nicole:70,af_sky:30".

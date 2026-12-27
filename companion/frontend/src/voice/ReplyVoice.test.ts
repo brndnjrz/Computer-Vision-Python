@@ -25,6 +25,9 @@ class FakePlayer implements PlayerLike {
   shape(): null {
     return null;
   }
+  takeStress(): boolean {
+    return false;
+  }
 }
 
 function setup() {

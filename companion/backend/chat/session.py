@@ -18,6 +18,8 @@ logger = logging.getLogger("companion.chat")
 # Recent messages (yours and hers) go to the model word for word. Small models get confused by long
 # histories, and a short one keeps replies fast.
 HISTORY_MESSAGES = 12
+# Her voice starts on the first clause of a reply once it has this many words (see sentences.py).
+FIRST_CLAUSE_WORDS = 4
 # Once this many older messages have piled up beyond that, they are folded into her memory notes.
 MEMORY_BATCH = 8
 # A ceiling in case the notes can't be updated (the model is busy or failing): never send more than this.
@@ -85,7 +87,7 @@ class ChatSession:
         turn = self._turn = _Turn(user)
         yield ThinkingMessage()
 
-        splitter = SentenceSplitter()
+        splitter = SentenceSplitter(first_clause_words=FIRST_CLAUSE_WORDS)
         raw: list[str] = []
 
         def emit(new: list[Sentence]) -> list[SentenceMessage]:
