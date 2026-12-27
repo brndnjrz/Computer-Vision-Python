@@ -53,7 +53,7 @@ She reacts to hand signs and follows your hand with her eyes.
 Face and body tracking now come first as Phase 4 (perception). Mirror mode, where your face and
 body drive hers, becomes an optional toggle there.
 
-## Phase 3: Voice and conversation (done, one item left)
+## Phase 3: Voice and conversation (done)
 
 You talk with her and she talks back: the chat model through [Ollama](https://ollama.com),
 speech-to-text with faster-whisper, her voice with Kokoro.
@@ -75,7 +75,7 @@ speech-to-text with faster-whisper, her voice with Kokoro.
 - [x] Interrupting her by talking; she keeps only what you heard.
 - [x] Conversation memory beyond the last few turns, as notes.
 
-### Phase 3e: Polish (current)
+### Phase 3e: Polish (done)
 - [x] Lip-sync per vowel, learned from her voice.
 - [x] Nods timed to stressed words.
 - [x] Latency: her voice starts on the first clause of a long reply (median 2.8 s -> 1.8 s).
@@ -84,10 +84,10 @@ speech-to-text with faster-whisper, her voice with Kokoro.
       a wink and a high five that waits for you.
 - [x] Identity: NOVA's personality prompt and name.
 - [x] Thinking switched off for conversation (`think: false`; `OLLAMA_THINK=true` turns it on).
-- [ ] Choose her chat model. Measured so far (median gap before she speaks, M2 16 GB):
-      `llama3.2` 1.8 s, `qwen3.5:4b` 3.1 s. Qwen 3.5 stays in character better and can also read
-      images (Phase 6), but is slower and its emotion tags fit less well. Still to try: `qwen3.5:9b`,
-      and a full 5-minute conversation with each.
+- [x] Choose her chat model: `qwen3.5:4b` is the default. Median gap before she speaks (M2 16 GB):
+      `llama3.2` 1.8 s, `qwen3.5:4b` 3.1 s. Qwen 3.5 stays in character better, invents fewer
+      details from the camera note (Phase 5) and can also read images (Phase 6). `qwen3.5:9b` is
+      still worth a try later.
 - Done when: a 5-minute conversation feels natural.
 
 ## Phase 4: Perception (face and body) (done)
@@ -113,21 +113,26 @@ These produce cues; Phase 5 decides what to do with them.
 - [x] Tried with the real camera (thresholds live in `backend/vision/face.py` and `body.py`).
 - Done when: she reliably notices you sit down, look away and come back, and answers a smile.
 
-## Phase 5: Attention engine
+## Phase 5: Attention engine (built, being tried)
 
 What makes her feel aware: knowing *when* to notice something, *what* matters, and *how* to react.
 
-- [ ] Scene state: one short-lived picture of the moment, updated continuously. Who is there,
-      where they are looking, the current gesture, what she is doing (listening, speaking,
-      thinking), and a list of recent events with times and confidence.
-- [ ] Priorities: decides which cues get a reaction, stops reactions from clashing (no wave while
-      she is answering a question), and keeps her from reacting to the same thing over and over.
-- [ ] Presence states: standby when you leave, looking up and greeting you when you return,
-      pausing when you look away mid-sentence.
-- [ ] Expression from real states: a glance up when recalling, a focused look when analyzing,
-      a tilt and raised brow when unsure, a small smile and nod when something is solved.
-- [ ] The scene state goes to the chat model with each message, so she can talk about what she sees.
-- [ ] Reactions without words are common; speaking without being asked stays rare.
+- [x] Scene state (`backend/scene.py`): who is there and for how long, where they are looking,
+      expression and posture, hands, what she is doing, and recent events with times and
+      confidence. Readable at `/api/scene`.
+- [x] Priorities (`frontend/src/attention/AttentionEngine.ts`): a full reaction only when she is
+      free, a face-only answer while she talks, listens or thinks; smaller answers to repeats;
+      per-cue cooldowns and spacing; cues that would be odd mid-sentence are let pass.
+- [x] Presence states: standby when you leave (she stops talking if she was), looking up and
+      greeting you when you return, pausing after the current sentence when you look away.
+- [x] Expression from real states: a glance up when recalling, a focused look when analyzing,
+      a tilt when weighing an opinion, a tilt and raised brow on unsure sentences, a small smile
+      and nod when something is solved (`backend/chat/thinking.py`).
+- [x] The scene goes to the chat model with each message, as a note on that message. Each event is
+      told once. Small models still invent details sometimes; `qwen3.5:4b` less than `llama3.2`.
+- [x] Reactions without words are common; speaking without being asked stays rare (a welcome back
+      after 10+ minutes away, at most every 30 minutes, `PROACTIVE_SPEECH=false` to turn off).
+- [ ] Try it for a while and tune the timings.
 - Done when: she reacts to the right things at the right moments and is never distracting.
 
 ## Phase 6: Visual intelligence

@@ -1,6 +1,8 @@
 import { Box, Button, CssBaseline, Stack, ThemeProvider } from '@mui/material';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { Activity, AttentionEngine } from './attention/AttentionEngine';
+import { attentionNow, useAttention } from './attention/useAttention';
 import { EMPHASIS_LEAD_S } from './character/Animator';
 import type { CharacterStage } from './character/CharacterStage';
 import { useChatSocket } from './chat/useChatSocket';
@@ -27,17 +29,31 @@ export function App() {
   const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
+  // Everything she notices goes through the attention engine, which decides whether and how she
+  // reacts (set up below, once her voice and the chat exist).
+  const engineRef = useRef<AttentionEngine | null>(null);
+  // What she is doing, read by the engine ten times a second.
+  const listeningRef = useRef(false);
+  const thinkingRef = useRef(false);
+  const setListening = useCallback((on: boolean) => {
+    listeningRef.current = on;
+    stageRef.current?.setListening(on);
+  }, []);
+
   // These run for every camera frame, so they talk to the 3D stage directly instead of via React state.
   const handleUpdate = useCallback((update: VisionUpdate) => {
     stageRef.current?.setAttention(update.hands[0]?.palm ?? null);
     stageRef.current?.setHandHeld(update.hands.some((hand) => hand.gesture === 'open_palm'));
     stageRef.current?.setFace(update.face ?? null);
+    const perception = update.perception;
+    const tracking = perception?.face === 'ready' || perception?.body === 'ready';
+    engineRef.current?.setPresence(tracking, update.present ?? false);
   }, []);
   const handleCue = useCallback((cue: CueEvent) => {
-    stageRef.current?.notice(cue.name);
+    engineRef.current?.cue(attentionNow(), cue.name);
   }, []);
   const handleEvent = useCallback((event: GestureEvent) => {
-    stageRef.current?.triggerReaction(event.name);
+    engineRef.current?.gesture(attentionNow(), event.name);
   }, []);
   const handlePreview = useCallback((name: string) => {
     stageRef.current?.previewExpression(name);
@@ -67,19 +83,56 @@ export function App() {
   );
 
   const chat = useChatSocket({
-    onThinking: () => stageRef.current?.setThinking(true),
-    onSentence: (index, text, emotion) => replyVoice.sentence(index, text, emotion),
+    onThinking: (mode) => {
+      thinkingRef.current = true;
+      stageRef.current?.setThinking(true, mode);
+    },
+    onSentence: (index, text, emotion, tone) => {
+      thinkingRef.current = false;
+      replyVoice.sentence(index, text, emotion, tone);
+    },
     onAudio: (index, wav, _duration, mouth) => replyVoice.audio(index, wav, mouth),
     onVoiceError: () => replyVoice.voiceFailed(),
     // A finished reply keeps playing its queued sentences; only a failed one stops her thinking.
-    onReplyEnd: () => stageRef.current?.setThinking(false),
+    onReplyEnd: () => {
+      thinkingRef.current = false;
+      stageRef.current?.setThinking(false);
+    },
     onDisconnect: () => {
+      thinkingRef.current = false;
       replyVoice.stop();
       stageRef.current?.stopSpeaking();
     },
   });
   const voiceReady = chat.chat.voice?.state === 'ready';
-  const { send, sendRecording, interrupt } = chat;
+  const { send, sendRecording, interrupt, greet } = chat;
+
+  const attention = useAttention(
+    {
+      react: (name) => stageRef.current?.triggerReaction(name),
+      respond: (name) => stageRef.current?.notice(name),
+      setStandby: (on) => stageRef.current?.setStandby(on),
+      holdSpeech: (on) => player.hold(on),
+      stopSpeech: () => {
+        // You left mid-reply: she stops, and the backend keeps only what you heard.
+        interrupt(replyVoice.spoken());
+        replyVoice.stop();
+        stageRef.current?.stopSpeaking();
+      },
+      greetAloud: (away) => {
+        if (chat.connection !== 'open' || chat.chat.status?.state !== 'ready' || chat.chat.busy) return;
+        const speak = voiceOn && voiceReady;
+        replyVoice.begin(speak);
+        greet(away, speak);
+      },
+    },
+    (): Activity => {
+      if (listeningRef.current) return 'listening';
+      if (thinkingRef.current) return 'thinking';
+      return replyVoice.speaking() ? 'speaking' : 'idle';
+    },
+  );
+  engineRef.current = attention.engine;
   const handleSend = useCallback(
     (text: string) => {
       const speak = voiceOn && voiceReady;
@@ -106,15 +159,15 @@ export function App() {
       player.unlock(); // pressing is a user gesture, so her reply's audio may play later
       replyVoice.stop();
       stageRef.current?.stopSpeaking();
-      stageRef.current?.setListening(true);
+      setListening(true);
     },
     onRecording: (recording: Recording) => {
-      stageRef.current?.setListening(false);
+      setListening(false);
       const speak = voiceOn && voiceReady;
       replyVoice.begin(speak);
       sendRecording(recording.base64, recording.mime, speak);
     },
-    onCancel: () => stageRef.current?.setListening(false),
+    onCancel: () => setListening(false),
   });
 
   // Hands-free: the microphone stays open and she notices when you start and stop talking.
@@ -131,15 +184,15 @@ export function App() {
         interrupt(replyVoice.spoken());
         replyVoice.stop();
       }
-      stageRef.current?.setListening(true);
+      setListening(true);
     },
     onUtterance: (recording: Recording) => {
-      stageRef.current?.setListening(false);
+      setListening(false);
       const speak = voiceOn && voiceReady;
       replyVoice.begin(speak);
       sendRecording(recording.base64, recording.mime, speak, true);
     },
-    onDiscard: () => stageRef.current?.setListening(false),
+    onDiscard: () => setListening(false),
   });
   const handleHandsFreeChange = useCallback(
     (on: boolean) => {
@@ -200,6 +253,7 @@ export function App() {
               recentCues={vision.recentCues}
               mirrorOn={mirrorOn}
               onMirrorChange={setMirrorOn}
+              attention={attention.status}
             />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />
             <GestureLegend />

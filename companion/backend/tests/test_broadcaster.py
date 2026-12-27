@@ -50,3 +50,31 @@ async def test_unsubscribe_stops_delivery() -> None:
     broadcaster._publish(update(1))
     assert queue.empty()
     assert broadcaster.subscriber_count == 0
+
+
+async def test_slow_client_keeps_every_cue_too() -> None:
+    from protocol import CueEvent
+
+    broadcaster = Broadcaster(asyncio.get_running_loop())
+    queue = broadcaster.subscribe()
+    broadcaster._publish(VisionUpdate(status=RUNNING, cues=[CueEvent(id=1, name="smile")]))
+    broadcaster._publish(VisionUpdate(status=RUNNING, cues=[CueEvent(id=2, name="nod")]))
+    received = queue.get_nowait()
+    assert [c.name for c in received.cues] == ["smile", "nod"]
+    assert broadcaster.subscribe().get_nowait().cues == []
+
+
+async def test_observers_see_every_update_and_failures_are_contained() -> None:
+    broadcaster = Broadcaster(asyncio.get_running_loop())
+    seen: list[float] = []
+
+    def broken(_: VisionUpdate) -> None:
+        raise RuntimeError("observer bug")
+
+    broadcaster.observe(broken)
+    broadcaster.observe(lambda u: seen.append(u.fps))
+    queue = broadcaster.subscribe()
+    broadcaster._publish(update(1))
+    broadcaster._publish(update(2))
+    assert seen == [1, 2]
+    assert queue.get_nowait().fps == 2

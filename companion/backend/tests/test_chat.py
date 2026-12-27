@@ -251,9 +251,9 @@ def test_chat_streams_sentences_with_emotions() -> None:
             "hearing": {"state": "disabled", "model": "fake", "detail": None},
         }
         ws.send_text(json.dumps({"type": "user_message", "text": "hello"}))
-        assert ws.receive_json() == {"type": "thinking"}
-        assert ws.receive_json() == {"type": "sentence", "index": 0, "text": "Hi there!", "emotion": "Excited"}
-        assert ws.receive_json() == {"type": "sentence", "index": 1, "text": "How are you?", "emotion": "Curious"}
+        assert ws.receive_json() == {"type": "thinking", "mode": None}
+        assert ws.receive_json() == {"type": "sentence", "index": 0, "text": "Hi there!", "emotion": "Excited", "tone": None}
+        assert ws.receive_json() == {"type": "sentence", "index": 1, "text": "How are you?", "emotion": "Curious", "tone": None}
         assert ws.receive_json() == {"type": "done", "text": "Hi there! How are you?"}
 
         # The second message sees the first exchange, with her own tags.
@@ -274,7 +274,7 @@ def test_chat_reports_model_failure_and_rechecks_status() -> None:
     with chat_client(brain) as client, client.websocket_connect("/ws/chat") as ws:
         assert ws.receive_json()["status"]["state"] == "unavailable"
         ws.send_text(json.dumps({"type": "user_message", "text": "hello"}))
-        assert ws.receive_json() == {"type": "thinking"}
+        assert ws.receive_json() == {"type": "thinking", "mode": None}
         assert ws.receive_json() == {"type": "error", "detail": "Ollama isn't running."}
         assert ws.receive_json()["type"] == "status"
     assert brain.seen  # it did try
@@ -288,7 +288,7 @@ def test_chat_rejects_an_empty_message_and_keeps_going() -> None:
             ws.send_text(json.dumps({"type": "user_message", "text": empty}))
             assert ws.receive_json()["type"] == "error"
         ws.send_text(json.dumps({"type": "user_message", "text": "still there?"}))
-        assert ws.receive_json() == {"type": "thinking"}
+        assert ws.receive_json() == {"type": "thinking", "mode": None}
         assert ws.receive_json()["text"] == "Yes!"
 
 
@@ -306,5 +306,5 @@ def test_chat_empty_reply_is_an_error_not_silence() -> None:
     with chat_client(brain) as client, client.websocket_connect("/ws/chat") as ws:
         ws.receive_json()
         ws.send_text(json.dumps({"type": "user_message", "text": "hi"}))
-        assert ws.receive_json() == {"type": "thinking"}
+        assert ws.receive_json() == {"type": "thinking", "mode": None}
         assert ws.receive_json()["type"] == "error"

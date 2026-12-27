@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { mouthAt, stressPoints } from './VoicePlayer';
+import { mouthAt, stressPoints, VoicePlayer } from './VoicePlayer';
 
 const track = { fps: 50, rows: [[0, 0, 0, 0, 0], [100, 0, 0, 0, 0], [0, 0, 80, 0, 0]] };
 
@@ -49,5 +49,55 @@ describe('stressPoints', () => {
   it('keeps stresses at least 0.7 s apart', () => {
     const points = stressPoints(syllables([0.3, 0.3, 0.3, 0.8, 0.3, 0.8, 0.3, 0.3, 0.3, 0.3]));
     expect(points).toHaveLength(1);
+  });
+});
+
+/** Just enough of the Web Audio API for the player: sources end when the test says so. */
+class FakeSource {
+  buffer: { duration: number } | null = null;
+  onended: (() => void) | null = null;
+  connect(): void {}
+  start(): void {
+    FakeContext.started.push(this);
+  }
+  stop(): void {}
+}
+
+class FakeContext {
+  static started: FakeSource[] = [];
+  state = 'running';
+  currentTime = 0;
+  outputLatency = 0;
+  destination = {};
+  createAnalyser() {
+    return { fftSize: 1024, connect() {}, getFloatTimeDomainData() {} };
+  }
+  createBufferSource() {
+    return new FakeSource();
+  }
+  async decodeAudioData() {
+    return { duration: 1 };
+  }
+  async resume() {}
+}
+
+describe('VoicePlayer.hold', () => {
+  it('finishes the sentence she is on, waits, then carries on when released', async () => {
+    vi.stubGlobal('AudioContext', FakeContext);
+    FakeContext.started = [];
+    const player = new VoicePlayer();
+    const starts: number[] = [];
+    await player.enqueue(0, 'AAAA', () => starts.push(0));
+    await player.enqueue(1, 'AAAA', () => starts.push(1));
+    expect(starts).toEqual([0]);
+
+    player.hold(true);
+    FakeContext.started[0].onended!(); // sentence 0 ends while you are looking away
+    expect(starts).toEqual([0]);
+    expect(player.playing()).toBe(true); // she still has something to say
+
+    player.hold(false);
+    expect(starts).toEqual([0, 1]);
+    vi.unstubAllGlobals();
   });
 });

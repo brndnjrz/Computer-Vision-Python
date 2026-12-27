@@ -1,3 +1,4 @@
+import type { ThinkingMode, Tone } from '../chat/types';
 import type { Attention } from './Animator';
 import type { Random } from './liveliness';
 
@@ -21,15 +22,17 @@ export interface Line {
   /** Seconds into this sentence. */
   t: number;
   duration: number;
+  /** She hedges (head tilt, brow up) or has just worked something out (smile, nod). */
+  tone?: Tone | null;
 }
 
 /** Sentences waiting their turn. Each starts when the one before it ends. */
 export class SpeechQueue {
-  private queue: { emotion: string | null; duration: number }[] = [];
-  private current: { emotion: string | null; duration: number; startedAt: number } | null = null;
+  private queue: { emotion: string | null; duration: number; tone: Tone | null }[] = [];
+  private current: { emotion: string | null; duration: number; tone: Tone | null; startedAt: number } | null = null;
 
-  add(emotion: string | null, duration: number): void {
-    this.queue.push({ emotion, duration });
+  add(emotion: string | null, duration: number, tone: Tone | null = null): void {
+    this.queue.push({ emotion, duration, tone });
   }
 
   clear(): void {
@@ -54,12 +57,27 @@ export class SpeechQueue {
       if (!next) return null;
       this.current = { ...next, startedAt: now };
     }
-    return { emotion: this.current.emotion, t: now - this.current.startedAt, duration: this.current.duration };
+    const { emotion, duration, tone } = this.current;
+    return { emotion, t: now - this.current.startedAt, duration, tone };
   }
 }
 
-/** Where she looks while thinking: up and off to one side, like people searching for words. */
-export function thinkingGaze(random: Random = Math.random): Attention {
+/**
+ * Where she looks while thinking, by what she is doing: up when remembering, down and aside when
+ * working something out, level and aside when weighing an opinion. Otherwise up and off to one side,
+ * like people searching for words.
+ */
+export function thinkingGaze(random: Random = Math.random, mode: ThinkingMode | null = null): Attention {
   const side = random() < 0.5 ? -1 : 1;
-  return { x: side * (0.4 + random() * 0.15), y: 0.4 + random() * 0.1 };
+  const jitter = random();
+  switch (mode) {
+    case 'recalling':
+      return { x: side * (0.3 + jitter * 0.1), y: 0.6 + jitter * 0.05 };
+    case 'analyzing':
+      return { x: side * (0.25 + jitter * 0.1), y: -0.3 };
+    case 'considering':
+      return { x: side * (0.45 + jitter * 0.1), y: 0.1 };
+    default:
+      return { x: side * (0.4 + jitter * 0.15), y: 0.4 + random() * 0.1 };
+  }
 }

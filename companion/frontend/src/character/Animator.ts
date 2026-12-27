@@ -1,6 +1,7 @@
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import * as THREE from 'three';
 
+import type { ThinkingMode, Tone } from '../chat/types';
 import type { CueName, FaceState, GestureName, Point2D } from '../vision/types';
 import { type ActiveCue, CUE_RESPONSES, type CueFrame, cueFrame, faceAttention, mirrorFace, mirrorHead, tiltEcho } from './cues';
 import {
@@ -182,6 +183,39 @@ export interface PoseContext {
   tilt?: number;
   /** Mirror mode: your face and head drive hers. Arms still idle and react to gestures. */
   mirror?: FaceState | null;
+  /** What kind of thinking her reply needs (recalling, analyzing, considering), while thinking. */
+  thinkingMode?: ThinkingMode | null;
+  /** Nobody is there: she rests, eyes lowered, until someone sits down. */
+  standby?: boolean;
+}
+
+/** Her head and face while thinking, by what she is really doing. */
+export const THINKING_STYLES: Record<ThinkingMode, { head: Rotation; face: ExpressionPose }> = {
+  // Remembering: chin up a little, eyes up (see thinkingGaze).
+  recalling: { head: [-0.08, 0, 0.04], face: { Thinking: 0.6 } },
+  // Working something out: chin down, a focused look.
+  analyzing: { head: [0.05, 0, 0], face: { Focused: 0.55, Thinking: 0.2 } },
+  // Weighing an opinion: head tilted, curious.
+  considering: { head: [-0.02, 0, 0.1], face: { Curious: 0.35, Thinking: 0.3 } },
+};
+
+export const STANDBY_FACE: ExpressionPose = { relaxed: 0.35 };
+const STANDBY_HEAD: Rotation = [0.07, 0, 0.03];
+/** Where she rests her eyes in standby: low and a little aside (she still glances around). */
+export const STANDBY_LOOK: Attention = { x: 0.2, y: -0.35 };
+
+// Tones on a sentence: unsure tilts her head and lifts a brow for the whole sentence; solved adds a
+// small smile and a firmer nod as it starts.
+const UNSURE_TILT = 0.08;
+const UNSURE_FACE: ExpressionPose = { Curious: 0.4 };
+const TONE_EASE_S = 0.4;
+const SOLVED_FACE: ExpressionPose = { happy: 0.35 };
+const SOLVED_S = 1.4;
+const SOLVED_NOD = 1.4;
+
+function toneWeight(t: number, length: number): number {
+  const ease = (v: number) => Math.min(1, Math.max(0, v / TONE_EASE_S));
+  return Math.min(ease(t), ease(length - t));
 }
 
 // While she is talking, a response to you shows at this share, so it doesn't drown her own emotion.
@@ -246,13 +280,22 @@ export function targetPose(
     bones = { ...bones, head: addRotations(bones.head ?? ZERO, [x + ack, y, z]) };
     expressions = { ...LISTENING_FACE };
   } else if (context.thinking) {
-    bones = { ...bones, head: addRotations(bones.head ?? ZERO, THINKING_HEAD) };
-    expressions = { ...THINKING_FACE };
+    const style = context.thinkingMode ? THINKING_STYLES[context.thinkingMode] : null;
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, style?.head ?? THINKING_HEAD) };
+    expressions = { ...(style?.face ?? THINKING_FACE) };
   } else if (context.line) {
-    const { emotion, t } = context.line;
+    const { emotion, t, duration, tone } = context.line;
     const emphasis = context.sinceEmphasis === undefined ? 0 : nod(context.sinceEmphasis) * 0.6;
-    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [nod(t) + emphasis, 0, 0]) };
+    const opening = nod(t) * (tone === 'solved' ? SOLVED_NOD : 1);
+    const tilt = tone === 'unsure' ? UNSURE_TILT * toneWeight(t, duration) : 0;
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, [opening + emphasis, 0, tilt]) };
     expressions = emotion && emotion !== 'Neutral' ? { [emotion]: SPOKEN_EMOTION } : { ...RESTING_FACE };
+    if (tone === 'unsure') expressions = mixFaces(expressions, { ...expressions, ...UNSURE_FACE }, toneWeight(t, duration));
+    if (tone === 'solved') expressions = mixFaces(expressions, { ...expressions, ...SOLVED_FACE }, toneWeight(t, SOLVED_S));
+  } else if (context.standby) {
+    if (action) bones = addBones(bones, action.bones);
+    bones = { ...bones, head: addRotations(bones.head ?? ZERO, STANDBY_HEAD) };
+    expressions = { ...STANDBY_FACE };
   } else {
     if (action) bones = addBones(bones, action.bones);
     expressions = { ...(context.attentive ? ATTENTIVE_FACE : RESTING_FACE), ...(action?.expressions ?? {}) };
@@ -315,6 +358,8 @@ export class Animator {
   private cue: ActiveCue | null = null;
   private face: FaceState | null = null;
   private mirror = false;
+  private standby = false;
+  private thinkingMode: ThinkingMode | null = null;
   private thinking = false;
   private listening = false;
   private nextListenNodAt = Infinity;
@@ -394,11 +439,15 @@ export class Animator {
     this.preview = { name, until: this.elapsed + PREVIEW_SECONDS };
   }
 
-  /** Her reply is being written (true) or has started or failed (false). */
-  setThinking(thinking: boolean): void {
+  /**
+   * Her reply is being written (true) or has started or failed (false). `mode` is what kind of
+   * thinking it needs, which changes where she looks and her face.
+   */
+  setThinking(thinking: boolean, mode: ThinkingMode | null = null): void {
     if (thinking === this.thinking) return;
     this.thinking = thinking;
-    this.thinkingLook = thinking ? thinkingGaze(this.random) : null;
+    this.thinkingMode = thinking ? mode : null;
+    this.thinkingLook = thinking ? thinkingGaze(this.random, mode) : null;
     this.thinkingSince = this.elapsed;
     if (thinking) {
       this.speech.clear();
@@ -428,9 +477,16 @@ export class Animator {
    * Show one sentence of her reply. Sentences play one after another. With her voice, `duration`
    * is the length of its audio; without, she takes about as long as reading it.
    */
-  say(text: string, emotion: string | null, duration?: number): void {
+  say(text: string, emotion: string | null, duration?: number, tone: Tone | null = null): void {
     this.setThinking(false);
-    this.speech.add(emotion, duration ?? readingTime(text));
+    this.speech.add(emotion, duration ?? readingTime(text), tone);
+  }
+
+  /** Nobody is there (true): she rests with her eyes lowered. False when someone sits down. */
+  setStandby(on: boolean): void {
+    if (on === this.standby) return;
+    this.standby = on;
+    this.blinker.request(this.elapsed);
   }
 
   /** Where to read her voice's loudness each frame. Her mouth follows it. */
@@ -470,7 +526,7 @@ export class Animator {
       reactionGaze(this.elapsed, this.reaction) ??
         (this.listening ? you : this.thinking ? this.thinkingLook : cue?.eyeContact ? you : null),
     );
-    const goal = this.tracking ? this.attentionGoal : you;
+    const goal = this.tracking ? this.attentionGoal : this.standby ? STANDBY_LOOK : you;
     const gaze = this.gaze.update(this.elapsed, dt, goal, this.tracking, (size) => {
       if (size > BLINK_ON_GAZE_JUMP) this.blinker.request(this.elapsed);
     });
@@ -502,6 +558,8 @@ export class Animator {
       cue,
       tilt: this.face?.calibrated ? tiltEcho(this.face.roll) : 0,
       mirror: mirroring ? this.face : null,
+      thinkingMode: this.thinkingMode,
+      standby: this.standby,
     });
     this.applyBones(target.bones, dampFactor(POSE_SPEED, dt));
     const previewing = this.preview !== null && this.elapsed < this.preview.until;

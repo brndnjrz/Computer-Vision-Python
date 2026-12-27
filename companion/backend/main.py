@@ -11,6 +11,7 @@ import base64
 import binascii
 import contextlib
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Protocol
@@ -27,6 +28,7 @@ from chat.protocol import (
     CheckStatus,
     DoneMessage,
     ErrorMessage,
+    Greet,
     HeardMessage,
     Interrupt,
     InterruptedMessage,
@@ -43,6 +45,7 @@ from chat.session import ChatSession
 from voice.stt import DisabledHearing, HearingError, Transcriber, WhisperEngine
 from voice.tts import DisabledVoice, KokoroEngine, SpeechEngine, VoiceError
 from protocol import HealthResponse, VisionStatus, VisionUpdate
+from scene import SceneResponse, SceneState, describe
 from settings import Settings
 from vision.service import VisionService
 
@@ -102,8 +105,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         broadcaster = Broadcaster(asyncio.get_running_loop())
+        scene = SceneState()
+        broadcaster.observe(scene.observe)
         vision = vision_factory(app_settings, broadcaster.publish_threadsafe)
         app.state.broadcaster = broadcaster
+        app.state.scene = scene
+        app.state.last_greeting_at = float("-inf")
         app.state.vision = vision
         app.state.brain = brain_factory(app_settings)
         app.state.voice = voice_factory(app_settings)
@@ -127,6 +134,16 @@ def create_app(
             return HealthResponse(status="ok", vision=request.app.state.vision.status)
         except Exception as exc:
             logger.error("Unexpected error in health: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Internal server error") from exc
+
+    @app.get("/api/scene", response_model=SceneResponse)
+    async def scene_now(request: Request) -> SceneResponse:
+        """What she sees right now, and how it is described to the chat model."""
+        try:
+            snapshot = request.app.state.scene.snapshot()
+            return SceneResponse(scene=snapshot, description=describe(snapshot))
+        except Exception as exc:
+            logger.error("Unexpected error in scene_now: %s", exc, exc_info=True)
             raise HTTPException(status_code=500, detail="Internal server error") from exc
 
     @app.get("/api/video")
@@ -177,7 +194,17 @@ def create_app(
         brain: ChatBrain = websocket.app.state.brain
         voice: SpeechEngine = websocket.app.state.voice
         hearing: Transcriber = websocket.app.state.hearing
+        scene: SceneState = websocket.app.state.scene
         session = ChatSession(brain, app_settings.companion_name)
+        described_at = float("-inf")  # when the camera note last went to the model
+
+        def camera_note() -> str | None:
+            """What she sees, with each event mentioned only in the first message after it."""
+            nonlocal described_at
+            now = time.monotonic()
+            note = describe(scene.snapshot(), events_within_s=now - described_at)
+            described_at = now
+            return note
         # Text and audio are sent from two tasks; one message must go out whole before the next.
         send_lock = asyncio.Lock()
 
@@ -217,18 +244,21 @@ def create_app(
                     )
                 )
 
-        async def respond(text: str, speak_reply: bool) -> None:
+        async def respond(stream: AsyncIterator[ServerMessage], speak_reply: bool) -> None:
             """Her reply to one message: text sentence by sentence, with her voice alongside."""
             speaking = speak_reply and voice.check().state == "ready"
+            scene.set_activity("thinking")
             sentences: asyncio.Queue[SentenceMessage | None] = asyncio.Queue()
             speaker = asyncio.create_task(speak(sentences)) if speaking else None
             done: DoneMessage | None = None
             failure: BrainError | None = None
             try:
-                async for message in session.reply(text):
+                async for message in stream:
                     if isinstance(message, DoneMessage):
                         done = message  # held back until her voice has caught up
                         continue
+                    if isinstance(message, SentenceMessage):
+                        scene.set_activity("speaking")
                     await send(message)
                     if speaker and isinstance(message, SentenceMessage):
                         sentences.put_nowait(message)
@@ -239,10 +269,12 @@ def create_app(
                 # Interrupted: stop her voice too, without waiting for the sentence it is on.
                 if speaker:
                     speaker.cancel()
+                scene.set_activity("idle")
                 raise
             if speaker:
                 sentences.put_nowait(None)
                 await speaker
+            scene.set_activity("idle")
             if failure:
                 await send(ErrorMessage(detail=str(failure)))
                 await send_status()
@@ -279,15 +311,19 @@ def create_app(
             await send(HeardMessage(text=text))
             return text
 
-        async def handle(incoming: UserMessage | VoiceMessage) -> None:
+        async def handle(incoming: UserMessage | VoiceMessage | Greet) -> None:
             try:
+                seen = camera_note()
+                if isinstance(incoming, Greet):
+                    await respond(session.greeting(incoming.away_s, seen), incoming.speak)
+                    return
                 if isinstance(incoming, VoiceMessage):
                     text = await listen(incoming)
                     if text is None:
                         return
                 else:
                     text = incoming.text
-                await respond(text, incoming.speak)
+                await respond(session.reply(text, seen), incoming.speak)
             except asyncio.CancelledError:
                 raise
             except WebSocketDisconnect:
@@ -315,6 +351,16 @@ def create_app(
             else:
                 # Her reply was already written; you cut off the audio still playing.
                 session.interrupted(spoken)
+
+        def may_greet(away_s: float) -> bool:
+            app_state = websocket.app.state
+            now = time.monotonic()
+            if not app_settings.proactive_speech or away_s < app_settings.greet_after_away_s:
+                return False
+            if now - app_state.last_greeting_at < app_settings.greet_min_gap_s:
+                return False
+            app_state.last_greeting_at = now
+            return True
 
         def after_reply(task: asyncio.Task[None]) -> None:
             # Between replies, fold older messages into her memory notes (in the background).
@@ -344,6 +390,10 @@ def create_app(
                 if isinstance(incoming, Interrupt):
                     await interrupt(incoming.spoken)
                     continue
+                if isinstance(incoming, Greet):
+                    # Never over a reply, and rarely at all: the rest is ignored quietly.
+                    if (reply_task and not reply_task.done()) or not may_greet(incoming.away_s):
+                        continue
                 # A new message ends the reply before it, and her note-taking waits.
                 if reply_task and not reply_task.done():
                     await interrupt(None)

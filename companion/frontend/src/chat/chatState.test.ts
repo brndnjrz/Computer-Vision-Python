@@ -138,3 +138,16 @@ describe('chatReducer', () => {
     expect(next.entries.map((e) => e.role)).toEqual(['user', 'companion', 'user', 'companion']);
   });
 });
+
+describe('a greeting she starts herself', () => {
+  it('shows as her reply and counts as busy until it is done, with no message from you', () => {
+    const thinking = run(ready, { kind: 'server', message: { type: 'thinking', mode: null } });
+    expect(thinking.busy).toBe(true);
+    const done = [
+      { kind: 'server', message: { type: 'sentence', index: 0, text: 'Welcome back!', emotion: 'Amused', tone: null } },
+      { kind: 'server', message: { type: 'done', text: 'Welcome back!' } },
+    ].reduce((state, action) => chatReducer(state, action as ChatAction), thinking);
+    expect(done.busy).toBe(false);
+    expect(done.entries).toEqual([{ id: 1, role: 'companion', sentences: [{ text: 'Welcome back!', emotion: 'Amused' }], pending: false }]);
+  });
+});

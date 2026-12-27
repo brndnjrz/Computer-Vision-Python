@@ -130,7 +130,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         case 'voice_error':
           return withEntry(state, { role: 'error', text: `Her voice stopped: ${message.detail}` });
         case 'thinking':
-          return withEntry(state, { role: 'companion', sentences: [], pending: true });
+          // Busy here too: a greeting starts without a message from you.
+          return { ...withEntry(state, { role: 'companion', sentences: [], pending: true }), busy: true };
         case 'sentence':
           return updatePending(state, (sentences) => ({
             sentences: [...sentences, { text: message.text, emotion: message.emotion }],

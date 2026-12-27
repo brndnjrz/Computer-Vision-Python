@@ -12,6 +12,7 @@ from chat.brain import BrainError, ChatBrain, ChatMessage
 from chat.persona import system_prompt
 from chat.protocol import DoneMessage, SentenceMessage, ServerMessage, ThinkingMessage
 from chat.sentences import Sentence, SentenceSplitter
+from chat.thinking import sentence_tone, thinking_mode
 
 logger = logging.getLogger("companion.chat")
 
@@ -34,6 +35,22 @@ plans, feelings and anything personal they shared, plus the topics talked about.
 Only write down what the user actually said about themselves. Do not add details, guesses or
 anything {name} made up or suggested. Drop small talk. Keep earlier notes unless the new part
 changes them. Write plain sentences, no lists or headings, at most 100 words. Reply with the notes only."""
+
+# What she sees, for one reply. Small models embroider (they invent a room, clothes, a posture), so
+# the note says plainly that this is all she can see, and to leave it alone unless it matters.
+SCENE_RULE = (
+    "\n\nWith a message you may get a camera note in brackets. It is everything the camera tells you: "
+    "you cannot see their room, clothes, hands or posture beyond it, so never describe those. If they "
+    "ask what you see, say only what the note says. Otherwise don't mention it unless it really matters."
+)
+SCENE_NOTE = "\n\n[Camera note: {scene}]"
+
+# What she is told when you come back after a long time away (see greeting()). Kept in the history,
+# so she knows she already said hello.
+GREETING_NOTE = (
+    "(No message: the user just came back after being away for {away}. Welcome them back in one short, "
+    "warm sentence. Don't ask where they were.)"
+)
 
 
 @dataclass
@@ -69,23 +86,32 @@ class ChatSession:
 
     @property
     def system(self) -> ChatMessage:
-        if not self.memory:
-            return ChatMessage(role="system", content=self.base_prompt)
-        return ChatMessage(
-            role="system",
-            content=f"{self.base_prompt}\n\nWhat you remember from earlier in this conversation: {self.memory}",
-        )
+        return self.system_with(None)
 
-    async def reply(self, text: str) -> AsyncIterator[ServerMessage]:
+    def system_with(self, scene: str | None) -> ChatMessage:
+        """Her instructions, plus her notes and what she sees right now (only for this one reply)."""
+        content = self.base_prompt
+        if scene:
+            content += SCENE_RULE
+        if self.memory:
+            content += f"\n\nWhat you remember from earlier in this conversation: {self.memory}"
+        return ChatMessage(role="system", content=content)
+
+    async def reply(self, text: str, scene: str | None = None) -> AsyncIterator[ServerMessage]:
         """Streams her reply as chat messages. Raises BrainError if the model fails.
+
+        `scene` describes what she sees (scene.py). It goes to the model with this message only.
 
         The exchange is only added to the history once the reply is complete, so a failed reply
         does not leave half a conversation behind. An interrupted one is added by `interrupted()`.
         """
         user = ChatMessage(role="user", content=text.strip())
-        messages = [self.system, *self.history[-MAX_CONTEXT_MESSAGES:], user]
+        # The camera note rides on this message only; the history keeps your words alone.
+        asked = ChatMessage(role="user", content=user.content + SCENE_NOTE.format(scene=scene)) if scene else user
+        messages = [self.system_with(scene), *self.history[-MAX_CONTEXT_MESSAGES:], asked]
         turn = self._turn = _Turn(user)
-        yield ThinkingMessage()
+        mode = thinking_mode(text)
+        yield ThinkingMessage(mode=mode)
 
         splitter = SentenceSplitter(first_clause_words=FIRST_CLAUSE_WORDS)
         raw: list[str] = []
@@ -93,7 +119,9 @@ class ChatSession:
         def emit(new: list[Sentence]) -> list[SentenceMessage]:
             out = []
             for sentence in new:
-                out.append(SentenceMessage(index=len(turn.sentences), text=sentence.text, emotion=sentence.emotion))
+                index = len(turn.sentences)
+                tone = sentence_tone(sentence.text, index, mode)
+                out.append(SentenceMessage(index=index, text=sentence.text, emotion=sentence.emotion, tone=tone))
                 turn.sentences.append(sentence)
             return out
 
@@ -112,6 +140,12 @@ class ChatSession:
         self.history += [user, ChatMessage(role="assistant", content="".join(raw).strip())]
         turn.complete = True
         yield DoneMessage(text=spoken)
+
+    def greeting(self, away_s: float, scene: str | None = None) -> AsyncIterator[ServerMessage]:
+        """She welcomes you back without being asked. Streams like a reply."""
+        minutes = round(away_s / 60)
+        away = "about a minute" if minutes <= 1 else f"about {minutes} minutes"
+        return self.reply(GREETING_NOTE.format(away=away), scene)
 
     def interrupted(self, spoken: int | None) -> None:
         """You talked over her. Remember only what she got to say: her first `spoken` sentences

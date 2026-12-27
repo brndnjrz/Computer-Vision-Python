@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from chat.brain import BrainStatus
+from chat.thinking import ThinkingMode, Tone
 from voice.stt import HearingStatus
 from voice.tts import VoiceStatus
 
@@ -45,13 +46,21 @@ class Interrupt(BaseModel):
     spoken: int | None = Field(default=None, ge=0)
 
 
+class Greet(BaseModel):
+    """You came back after a long time away. She may say hello without being asked (rarely)."""
+
+    type: Literal["greet"] = "greet"
+    away_s: float = Field(ge=0)
+    speak: bool = True
+
+
 class CheckStatus(BaseModel):
     """Ask again whether the model is ready, for example after starting Ollama."""
 
     type: Literal["check_status"] = "check_status"
 
 
-ClientMessage = Annotated[UserMessage | VoiceMessage | Interrupt | CheckStatus, Field(discriminator="type")]
+ClientMessage = Annotated[UserMessage | VoiceMessage | Interrupt | Greet | CheckStatus, Field(discriminator="type")]
 client_message = TypeAdapter(ClientMessage)
 
 
@@ -91,6 +100,8 @@ class ThinkingMessage(BaseModel):
     """The model has started on a reply. She shows the Thinking state until the first sentence."""
 
     type: Literal["thinking"] = "thinking"
+    # What kind of thinking: remembering, working something out, or weighing an opinion (chat/thinking.py).
+    mode: ThinkingMode | None = None
 
 
 class SentenceMessage(BaseModel):
@@ -100,6 +111,8 @@ class SentenceMessage(BaseModel):
     index: int
     text: str
     emotion: str | None = None
+    # She hedges ("unsure": head tilt, brow up) or has just worked something out ("solved": smile, nod).
+    tone: Tone | None = None
 
 
 class AudioMessage(BaseModel):

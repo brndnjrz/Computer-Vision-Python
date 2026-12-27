@@ -3,7 +3,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ConnectionState } from '../vision/types';
 import { type ChatState, chatReducer, INITIAL_CHAT } from './chatState';
 import type { MouthTrack } from '../voice/VoicePlayer';
-import type { ClientMessage, ServerMessage } from './types';
+import type { ClientMessage, ServerMessage, ThinkingMode, Tone } from './types';
 
 const MIN_RETRY_MS = 1000;
 const MAX_RETRY_MS = 5000;
@@ -11,9 +11,9 @@ const NOT_SENT = "Not connected to the backend, so that message wasn't sent. Try
 
 export interface ChatHandlers {
   /** She started on a reply. */
-  onThinking?: () => void;
+  onThinking?: (mode: ThinkingMode | null) => void;
   /** One finished sentence of her reply. */
-  onSentence?: (index: number, text: string, emotion: string | null) => void;
+  onSentence?: (index: number, text: string, emotion: string | null, tone: Tone | null) => void;
   /** Her voice for sentence `index` (base64 WAV), with her mouth shapes for it if known. */
   onAudio?: (index: number, wavBase64: string, duration: number, mouth: MouthTrack | null) => void;
   /** Her voice failed for the rest of this reply. */
@@ -33,6 +33,8 @@ export interface ChatSocket {
   sendRecording: (audioBase64: string, mime: string, speak?: boolean, handsFree?: boolean) => void;
   /** You talked over her: stop her reply. `spoken` is how many of her sentences you heard. */
   interrupt: (spoken: number | null) => void;
+  /** You came back after a long time away. The backend decides whether she says hello. */
+  greet: (awaySeconds: number, speak: boolean) => void;
   recheck: () => void;
 }
 
@@ -77,8 +79,10 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
           return;
         }
         dispatch({ kind: 'server', message });
-        if (message.type === 'thinking') handlersRef.current.onThinking?.();
-        if (message.type === 'sentence') handlersRef.current.onSentence?.(message.index, message.text, message.emotion);
+        if (message.type === 'thinking') handlersRef.current.onThinking?.(message.mode ?? null);
+        if (message.type === 'sentence') {
+          handlersRef.current.onSentence?.(message.index, message.text, message.emotion, message.tone ?? null);
+        }
         if (message.type === 'audio') {
           const mouth = message.visemes?.length ? { rows: message.visemes, fps: message.viseme_fps ?? 50 } : null;
           handlersRef.current.onAudio?.(message.index, message.wav_base64, message.duration, mouth);
@@ -143,9 +147,15 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
     },
     [post],
   );
+  const greet = useCallback(
+    (awaySeconds: number, speak: boolean) => {
+      post({ type: 'greet', away_s: Math.max(0, awaySeconds), speak });
+    },
+    [post],
+  );
   const recheck = useCallback(() => {
     post({ type: 'check_status' });
   }, [post]);
 
-  return { connection, chat, send, sendRecording, interrupt, recheck };
+  return { connection, chat, send, sendRecording, interrupt, greet, recheck };
 }
