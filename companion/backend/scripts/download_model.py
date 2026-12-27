@@ -1,6 +1,7 @@
 """Downloads MediaPipe's public vision models into backend/models/.
 
-Gesture recognizer (about 8 MB), face landmarker (about 4 MB) and pose landmarker lite (about 6 MB).
+Gesture recognizer (about 8 MB), face landmarker (about 4 MB), pose landmarker lite (about 6 MB) and
+the EfficientDet-Lite0 object detector (about 7 MB).
 Models already present are skipped, so it is safe to run again.
 
 Run from companion/backend:
@@ -19,9 +20,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from settings import (  # noqa: E402
     DEFAULT_FACE_MODEL_PATH,
     DEFAULT_MODEL_PATH,
+    DEFAULT_OBJECT_MODEL_PATH,
     DEFAULT_POSE_MODEL_PATH,
     FACE_MODEL_URL,
     GESTURE_MODEL_URL,
+    OBJECT_MODEL_URL,
     POSE_MODEL_URL,
 )
 
@@ -29,6 +32,7 @@ MODELS: tuple[tuple[str, Path], ...] = (
     (GESTURE_MODEL_URL, DEFAULT_MODEL_PATH),
     (FACE_MODEL_URL, DEFAULT_FACE_MODEL_PATH),
     (POSE_MODEL_URL, DEFAULT_POSE_MODEL_PATH),
+    (OBJECT_MODEL_URL, DEFAULT_OBJECT_MODEL_PATH),
 )
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")

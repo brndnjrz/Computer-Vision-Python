@@ -155,6 +155,11 @@ export class CharacterStage {
     this.animator?.setAttention(palm);
   }
 
+  /** Her reply is about the object at this point in the mirrored preview: she looks at it. */
+  setFocus(point: Point2D | null): void {
+    this.animator?.setFocus(point);
+  }
+
   setThinking(thinking: boolean, mode: ThinkingMode | null = null): void {
     this.animator?.setThinking(thinking, mode);
   }

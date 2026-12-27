@@ -188,4 +188,34 @@ describe('ChatPanel', () => {
     renderPanel(ready, 'open', true, IDLE_TALK, { on: true, state: 'error', error: 'Microphone access is blocked.', level: 0, threshold: 0.012 });
     expect(screen.getByText('Microphone access is blocked.')).toBeInTheDocument();
   });
+
+  it('the camera button asks her to look with your next message', async () => {
+    const onLookChange = vi.fn();
+    const props = {
+      connection: 'open' as const,
+      chat: ready,
+      onSend: vi.fn(),
+      onRecheck: vi.fn(),
+      voiceOn: true,
+      onVoiceChange: vi.fn(),
+      talk: IDLE_TALK,
+      onTalkPress: vi.fn(),
+      onTalkRelease: vi.fn(),
+      handsFree: HANDS_FREE_OFF,
+      onHandsFreeChange: vi.fn(),
+      onLookChange,
+    };
+    const { rerender } = render(<ChatPanel {...props} lookOn={false} />);
+    const button = screen.getByRole('button', { name: 'Show her through the camera' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(button);
+    expect(onLookChange).toHaveBeenCalledWith(true);
+    rerender(<ChatPanel {...props} lookOn />);
+    expect(screen.getByRole('button', { name: 'Show her through the camera' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('says she is taking a look while she looks', () => {
+    renderPanel({ ...ready, busy: true, entries: [{ id: 1, role: 'companion', sentences: [], pending: true, looking: true }] });
+    expect(screen.getByLabelText('NOVA is taking a look')).toBeInTheDocument();
+  });
 });

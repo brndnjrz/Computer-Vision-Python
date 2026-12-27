@@ -21,6 +21,7 @@ class FakeVision:
         self._status = VisionStatus(state="running")
         self.started = False
         self.stopped = False
+        self.focused = []
         FakeVision.instances.append(self)
 
     @property
@@ -29,6 +30,15 @@ class FakeVision:
 
     def latest_jpeg(self) -> tuple[int, bytes | None]:
         return 0, None
+
+    snapshot: bytes | None = b"\xff\xd8fake-jpeg"
+    focused: list[int | None] = []
+
+    def snapshot_jpeg(self) -> bytes | None:
+        return self.snapshot
+
+    def focus(self, object_id: int | None, seconds: float) -> None:
+        self.focused.append(object_id)
 
     def start(self) -> None:
         self.started = True

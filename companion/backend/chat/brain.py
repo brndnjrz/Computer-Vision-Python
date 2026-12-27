@@ -26,6 +26,9 @@ READ_TIMEOUT_S = 120.0
 class ChatMessage(BaseModel):
     role: Role
     content: str
+    # Base64 JPEGs for a model that can read images (a close look through the camera). Never kept
+    # in the history: only the message they came with carries them.
+    images: list[str] | None = None
 
 
 BrainState = Literal["ready", "unavailable", "model_missing"]
@@ -47,6 +50,18 @@ class ChatBrain(Protocol):
     async def check(self) -> BrainStatus: ...
 
     def stream_reply(self, messages: list[ChatMessage]) -> AsyncIterator[str]: ...
+
+
+async def can_see(brain: ChatBrain) -> bool:
+    """Can this model read images? Brains without a way to tell are assumed not to."""
+    check = getattr(brain, "can_see", None)
+    if check is None:
+        return False
+    try:
+        return bool(await check())
+    except Exception as exc:  # a failed check just means no close look this time
+        logger.info("Couldn't tell whether %s can read images: %s", getattr(brain, "model", "the model"), exc)
+        return False
 
 
 def _not_running(base_url: str) -> str:
@@ -102,11 +117,22 @@ class OllamaBrain:
             return BrainStatus(state="model_missing", model=self.model, detail=_not_downloaded(self.model))
         return BrainStatus(state="ready", model=self.model)
 
+    async def can_see(self) -> bool:
+        """True if the model reads images (Ollama lists "vision" among its capabilities)."""
+        try:
+            async with self._client() as client:
+                response = await client.post("/api/show", json={"model": self.model})
+                response.raise_for_status()
+                return "vision" in (response.json().get("capabilities") or [])
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("Ollama show failed for %s: %s", self.model, exc)
+            return False
+
     async def stream_reply(self, messages: list[ChatMessage]) -> AsyncIterator[str]:
         """Yields the reply a few characters at a time, as the model writes it."""
         body = {
             "model": self.model,
-            "messages": [m.model_dump() for m in messages],
+            "messages": [m.model_dump(exclude_none=True) for m in messages],
             "stream": True,
             "think": self.think,
             # Keep the model loaded between messages, so replies after the first start quickly.

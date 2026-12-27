@@ -1,4 +1,4 @@
-"""Thin wrappers around MediaPipe's Face Landmarker and Pose Landmarker tasks.
+"""Thin wrappers around MediaPipe's Face Landmarker, Pose Landmarker and Object Detector tasks.
 
 Both run in VIDEO mode on the same mirrored RGB frames as the gesture recognizer, which lets
 MediaPipe track between frames instead of searching the whole image every time.
@@ -12,6 +12,7 @@ import numpy as np
 
 from vision.body import RawPose
 from vision.face import RawFace
+from vision.objects import RawObject
 
 
 class _VideoTask:
@@ -89,3 +90,47 @@ class PoseLandmarkerEngine(_VideoTask):
 
     def close(self) -> None:
         self._landmarker.close()
+
+
+class ObjectDetectorEngine(_VideoTask):
+    """EfficientDet-Lite0: everyday objects with a label, a score and a box. People are left out
+    (face, body and hands already cover them)."""
+
+    def __init__(self, model_path: Path, min_score: float = 0.4, max_results: int = 10) -> None:
+        super().__init__()
+        from mediapipe.tasks import python as mp_tasks
+        from mediapipe.tasks.python import vision as mp_vision
+
+        options = mp_vision.ObjectDetectorOptions(
+            base_options=mp_tasks.BaseOptions(model_asset_path=str(model_path)),
+            running_mode=mp_vision.RunningMode.VIDEO,
+            max_results=max_results,
+            score_threshold=min_score,
+            category_denylist=["person"],
+        )
+        self._detector = mp_vision.ObjectDetector.create_from_options(options)
+
+    def detect(self, rgb_frame: np.ndarray, now: float) -> list[RawObject]:
+        image, timestamp_ms = self._image_and_time(rgb_frame, now)
+        result = self._detector.detect_for_video(image, timestamp_ms)
+        height, width = rgb_frame.shape[:2]
+        found: list[RawObject] = []
+        for detection in result.detections:
+            if not detection.categories:
+                continue
+            category = detection.categories[0]
+            label = category.category_name or category.display_name
+            if not label:
+                continue
+            box = detection.bounding_box
+            found.append(
+                RawObject(
+                    label=label,
+                    score=float(category.score or 0.0),
+                    box=(box.origin_x / width, box.origin_y / height, box.width / width, box.height / height),
+                )
+            )
+        return found
+
+    def close(self) -> None:
+        self._detector.close()

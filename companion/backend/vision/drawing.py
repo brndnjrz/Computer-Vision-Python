@@ -5,7 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from protocol import BodyState, FaceState, HandState
+from protocol import BodyState, FaceState, HandState, ObjectState
 from vision.body import MIN_VISIBILITY, RawPose
 from vision.face import RawFace
 from vision.landmarks import RawHand
@@ -25,6 +25,9 @@ TEXT_COLOR = (255, 255, 255)
 FACE_COLOR = (180, 230, 120)
 FACE_AWAY_COLOR = (90, 140, 255)
 BODY_COLOR = (230, 200, 120)
+OBJECT_COLOR = (200, 170, 90)
+OBJECT_HELD_COLOR = (120, 220, 255)
+OBJECT_FOCUS_COLOR = (80, 200, 255)
 
 # A light outline: jaw, eyes, brows, nose and lips from the 478-point face mesh.
 FACE_OUTLINE = (
@@ -87,3 +90,21 @@ def draw_body(frame: np.ndarray, raw: RawPose | None, state: BodyState | None) -
     flags = [name for name, on in (("shrug", state.shrugging), ("arms crossed", state.arms_crossed)) if on]
     if flags:
         cv2.putText(frame, ", ".join(flags), (10, h - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.6, BODY_COLOR, 2)
+
+
+def draw_objects(frame: np.ndarray, objects: list[ObjectState], focus_id: int | None = None) -> None:
+    """Boxes with labels. What you hold or point at is brighter; what she is talking about is thick."""
+    h, w = frame.shape[:2]
+    for obj in objects:
+        x1, y1 = int(obj.box.x * w), int(obj.box.y * h)
+        x2, y2 = int((obj.box.x + obj.box.w) * w), int((obj.box.y + obj.box.h) * h)
+        focused = obj.id == focus_id
+        active = obj.held_by is not None or obj.pointed
+        color = OBJECT_FOCUS_COLOR if focused else OBJECT_HELD_COLOR if active else OBJECT_COLOR
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 4 if focused else 2)
+        label = obj.label
+        if obj.held_by is not None:
+            label += " (held)"
+        elif obj.pointed:
+            label += " (pointed)"
+        cv2.putText(frame, label, (x1 + 4, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)

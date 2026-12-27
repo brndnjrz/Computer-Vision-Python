@@ -21,13 +21,15 @@ from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from broadcaster import Broadcaster
-from chat.brain import BrainError, ChatBrain, OllamaBrain
+from chat.brain import BrainError, ChatBrain, OllamaBrain, can_see
+from chat.looking import pick_focus, wants_look
 from chat.protocol import (
     AudioMessage,
     ChatStatusMessage,
     CheckStatus,
     DoneMessage,
     ErrorMessage,
+    FocusMessage,
     Greet,
     HeardMessage,
     Interrupt,
@@ -44,7 +46,7 @@ from chat.protocol import (
 from chat.session import ChatSession
 from voice.stt import DisabledHearing, HearingError, Transcriber, WhisperEngine
 from voice.tts import DisabledVoice, KokoroEngine, SpeechEngine, VoiceError
-from protocol import HealthResponse, VisionStatus, VisionUpdate
+from protocol import HealthResponse, ObjectState, VisionStatus, VisionUpdate
 from scene import SceneResponse, SceneState, describe
 from settings import Settings
 from vision.service import VisionService
@@ -54,6 +56,8 @@ logger = logging.getLogger("companion")
 
 VIDEO_POLL_INTERVAL_S = 1 / 30
 MJPEG_BOUNDARY = "frame"
+# How long the object her reply is about stays highlighted in the preview.
+FOCUS_HIGHLIGHT_S = 8.0
 
 
 class VisionSource(Protocol):
@@ -63,6 +67,10 @@ class VisionSource(Protocol):
     def status(self) -> VisionStatus: ...
 
     def latest_jpeg(self) -> tuple[int, bytes | None]: ...
+
+    def snapshot_jpeg(self) -> bytes | None: ...
+
+    def focus(self, object_id: int | None, seconds: float) -> None: ...
 
     def start(self) -> None: ...
 
@@ -81,6 +89,13 @@ def ollama_brain(settings: Settings) -> ChatBrain:
     return OllamaBrain(settings.ollama_url, settings.ollama_model, think=settings.ollama_think)
 
 
+def ollama_vision_brain(settings: Settings) -> ChatBrain | None:
+    """A second model just for close looks, when the chat model can't read images. None to use the chat model."""
+    if not settings.ollama_vision_model or settings.ollama_vision_model == settings.ollama_model:
+        return None
+    return OllamaBrain(settings.ollama_url, settings.ollama_vision_model, think=settings.ollama_think)
+
+
 def kokoro_voice(settings: Settings) -> SpeechEngine:
     if not settings.tts_enabled:
         return DisabledVoice(settings.tts_voice)
@@ -97,6 +112,7 @@ def create_app(
     settings: Settings | None = None,
     vision_factory: VisionFactory = VisionService,
     brain_factory: BrainFactory = ollama_brain,
+    vision_brain_factory: Callable[[Settings], ChatBrain | None] = ollama_vision_brain,
     voice_factory: VoiceFactory = kokoro_voice,
     hearing_factory: HearingFactory = whisper_hearing,
 ) -> FastAPI:
@@ -113,6 +129,7 @@ def create_app(
         app.state.last_greeting_at = float("-inf")
         app.state.vision = vision
         app.state.brain = brain_factory(app_settings)
+        app.state.vision_brain = vision_brain_factory(app_settings)
         app.state.voice = voice_factory(app_settings)
         app.state.hearing = hearing_factory(app_settings)
         # Load the speech models in the background, so startup stays quick and the first use doesn't wait.
@@ -195,6 +212,8 @@ def create_app(
         voice: SpeechEngine = websocket.app.state.voice
         hearing: Transcriber = websocket.app.state.hearing
         scene: SceneState = websocket.app.state.scene
+        vision: VisionSource = websocket.app.state.vision
+        vision_brain: ChatBrain | None = websocket.app.state.vision_brain
         session = ChatSession(brain, app_settings.companion_name)
         described_at = float("-inf")  # when the camera note last went to the model
 
@@ -311,6 +330,31 @@ def create_app(
             await send(HeardMessage(text=text))
             return text
 
+        async def take_look() -> tuple[str | None, ChatBrain | None, str | None]:
+            """A camera frame and a model that can read it, or why not (said to her in the note)."""
+            if vision.status.state != "running":
+                return None, None, "the camera isn't on"
+            eyes = vision_brain or brain
+            if not await can_see(eyes):
+                return None, None, "the language model can't read pictures (set OLLAMA_VISION_MODEL)"
+            jpeg = await asyncio.to_thread(vision.snapshot_jpeg)
+            if jpeg is None:
+                return None, None, "there is no camera picture yet"
+            return base64.b64encode(jpeg).decode("ascii"), eyes, None
+
+        async def show_focus(obj: ObjectState) -> None:
+            """She looks at the object the message is about, and the preview highlights it."""
+            with contextlib.suppress(Exception):  # only a highlight; never worth failing the reply
+                vision.focus(obj.id, FOCUS_HIGHLIGHT_S)
+            await send(
+                FocusMessage(
+                    object_id=obj.id,
+                    label=obj.label,
+                    x=round(obj.box.x + obj.box.w / 2, 4),
+                    y=round(obj.box.y + obj.box.h / 2, 4),
+                )
+            )
+
         async def handle(incoming: UserMessage | VoiceMessage | Greet) -> None:
             try:
                 seen = camera_note()
@@ -323,7 +367,18 @@ def create_app(
                         return
                 else:
                     text = incoming.text
-                await respond(session.reply(text, seen), incoming.speak)
+                looking = app_settings.look_enabled and (incoming.look or wants_look(text))
+                image, eyes = None, None
+                if looking:
+                    image, eyes, why_not = await take_look()
+                    if why_not:
+                        logger.info("No close look: %s", why_not)
+                        unable = f"You can't take a close look right now: {why_not}."
+                        seen = f"{seen} {unable}" if seen else unable
+                focus = pick_focus(scene.snapshot().objects, text, looking)
+                if focus is not None:
+                    await show_focus(focus)
+                await respond(session.reply(text, seen, image=image, brain=eyes), incoming.speak)
             except asyncio.CancelledError:
                 raise
             except WebSocketDisconnect:

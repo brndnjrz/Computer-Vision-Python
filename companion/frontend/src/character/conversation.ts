@@ -77,6 +77,9 @@ export function thinkingGaze(random: Random = Math.random, mode: ThinkingMode | 
       return { x: side * (0.25 + jitter * 0.1), y: -0.3 };
     case 'considering':
       return { x: side * (0.45 + jitter * 0.1), y: 0.1 };
+    case 'looking':
+      // At the camera (at you, and what you are showing her), a touch low.
+      return { x: 0, y: -0.15 };
     default:
       return { x: side * (0.4 + jitter * 0.15), y: 0.4 + random() * 0.1 };
   }

@@ -37,6 +37,9 @@ interface ChatPanelProps {
   /** Hands-free: switched on, what the microphone is doing, and how loud it hears you. */
   handsFree: { on: boolean; state: HandsFreeState; error: string | null; level: number; threshold: number };
   onHandsFreeChange: (on: boolean) => void;
+  /** Show her: the next message (typed or spoken) goes with a camera frame, for a close look. */
+  lookOn?: boolean;
+  onLookChange?: (on: boolean) => void;
 }
 
 interface ChipInfo {
@@ -72,6 +75,8 @@ export function ChatPanel({
   onTalkRelease,
   handsFree,
   onHandsFreeChange,
+  lookOn = false,
+  onLookChange,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -170,6 +175,22 @@ export function ChatPanel({
           onKeyDown={handleKey}
           inputProps={{ 'aria-label': 'Message' }}
         />
+        {onLookChange && (
+          <Tooltip title={lookOn ? 'She takes a close look with your next message' : 'Show her something: she looks closely with your next message'}>
+            <span>
+              <IconButton
+                aria-label="Show her through the camera"
+                aria-pressed={lookOn}
+                color={lookOn ? 'secondary' : 'default'}
+                disabled={!ready}
+                onClick={() => onLookChange(!lookOn)}
+                sx={{ border: 1, borderColor: lookOn ? 'secondary.main' : 'divider' }}
+              >
+                <CameraIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         {pushToTalk && (
           <Tooltip title={talking ? 'Let go to send' : 'Hold to talk (or hold Space)'}>
             <span>
@@ -291,6 +312,16 @@ function MicIcon() {
   );
 }
 
+/** The Material "photo camera" icon. */
+function CameraIcon() {
+  return (
+    <SvgIcon fontSize="small">
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z" />
+    </SvgIcon>
+  );
+}
+
 function ChatNotice({ connection, chat, onRecheck }: Pick<ChatPanelProps, 'connection' | 'chat' | 'onRecheck'>) {
   if (connection === 'closed') {
     return (
@@ -338,6 +369,7 @@ function ChatBubble({ entry, companion }: { entry: ChatEntry; companion: string 
   const mine = entry.role === 'user';
   const text = mine ? entry.text : entry.sentences.map((s) => s.text).join(' ');
   const thinking = !mine && entry.pending && entry.sentences.length === 0;
+  const looking = !mine && entry.looking === true;
   const transcribing = mine && entry.transcribing === true;
   return (
     <Box
@@ -361,10 +393,15 @@ function ChatBubble({ entry, companion }: { entry: ChatEntry; companion: string 
           <Typography variant="body2">Hearing you</Typography>
         </Stack>
       ) : thinking ? (
-        <Stack direction="row" spacing={1} alignItems="center" aria-label={`${companion} is thinking`}>
+        <Stack
+          direction="row"
+          spacing={1}
+          alignItems="center"
+          aria-label={looking ? `${companion} is taking a look` : `${companion} is thinking`}
+        >
           <CircularProgress size={12} />
           <Typography variant="body2" color="text.secondary">
-            Thinking
+            {looking ? 'Taking a look' : 'Thinking'}
           </Typography>
         </Stack>
       ) : (

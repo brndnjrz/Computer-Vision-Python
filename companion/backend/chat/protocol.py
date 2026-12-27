@@ -26,6 +26,8 @@ class UserMessage(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     # False keeps her quiet for this reply (the voice switch in the chat panel).
     speak: bool = True
+    # The camera button: send a camera frame with this message, so she can take a close look.
+    look: bool = False
 
 
 class VoiceMessage(BaseModel):
@@ -37,6 +39,7 @@ class VoiceMessage(BaseModel):
     speak: bool = True
     # Hands-free: she noticed you talking by herself. Hearing nothing is then not an error, just noise.
     hands_free: bool = False
+    look: bool = False
 
 
 class Interrupt(BaseModel):
@@ -104,6 +107,19 @@ class ThinkingMessage(BaseModel):
     mode: ThinkingMode | None = None
 
 
+class FocusMessage(BaseModel):
+    """The object her reply is about. She looks at it; the preview highlights it for a while.
+
+    x and y are its center in the mirrored preview (0..1, left to right and top to bottom).
+    """
+
+    type: Literal["focus"] = "focus"
+    object_id: int
+    label: str
+    x: float
+    y: float
+
+
 class SentenceMessage(BaseModel):
     """One finished sentence of her reply, with the emotion to show while it is on screen."""
 
@@ -150,6 +166,7 @@ ServerMessage = (
     | NotHeardMessage
     | InterruptedMessage
     | ThinkingMessage
+    | FocusMessage
     | SentenceMessage
     | AudioMessage
     | VoiceErrorMessage

@@ -200,7 +200,7 @@ function Perception({ latest }: { latest: VisionUpdate }) {
   const status = latest.perception;
   if (!status) return null;
   const { face, body } = latest;
-  const missing = status.face === 'missing' || status.body === 'missing';
+  const missing = status.face === 'missing' || status.body === 'missing' || status.objects === 'missing';
 
   return (
     <Box mt={0.5}>
@@ -217,6 +217,15 @@ function Perception({ latest }: { latest: VisionUpdate }) {
         <Typography variant="body2" color="text.secondary">
           Body tracking: {FEATURE_NOTE[status.body]}
         </Typography>
+      )}
+      {status.objects === 'ready' ? (
+        <Typography variant="body2">Objects: {describeObjects(latest)}</Typography>
+      ) : (
+        status.objects && (
+          <Typography variant="body2" color="text.secondary">
+            Object labels: {FEATURE_NOTE[status.objects]}
+          </Typography>
+        )
       )}
       {missing && (
         <Typography variant="caption" color="text.secondary" component="p">
@@ -241,6 +250,21 @@ function describeFace(latest: VisionUpdate): string {
   if (face.brows > 0.3) parts.push('eyebrows up');
   if (Math.abs(face.roll) > 12) parts.push('head tilted');
   return parts.join(', ');
+}
+
+/** "cup (in your right hand), book (pointed at), laptop" with what she is talking about marked. */
+export function describeObjects(latest: VisionUpdate): string {
+  const objects = latest.objects ?? [];
+  if (objects.length === 0) return 'none in view';
+  return objects
+    .map((object) => {
+      const notes: string[] = [];
+      if (object.held_by) notes.push(`in your ${object.held_by.toLowerCase()} hand`);
+      if (object.pointed) notes.push('pointed at');
+      if (object.id === latest.focus_id) notes.push('she is looking at it');
+      return notes.length ? `${object.label} (${notes.join(', ')})` : object.label;
+    })
+    .join(', ');
 }
 
 function describeBody(body: VisionUpdate['body']): string {
