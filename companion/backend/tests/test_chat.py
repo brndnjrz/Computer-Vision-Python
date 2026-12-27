@@ -129,6 +129,7 @@ async def test_ollama_streams_reply_text() -> None:
         assert request.url.path == "/api/chat"
         body = json.loads(request.content)
         assert body["model"] == "llama3.2" and body["stream"] is True
+        assert body["think"] is False  # reasoning before answering is off for conversation
         return httpx.Response(
             200,
             content=ndjson(
@@ -141,6 +142,29 @@ async def test_ollama_streams_reply_text() -> None:
     brain = OllamaBrain("http://ollama.test", "llama3.2", transport=ollama_transport(handler))
     pieces = [p async for p in brain.stream_reply([ChatMessage(role="user", content="hello")])]
     assert "".join(pieces) == "[Amused] Hi there!"
+
+
+async def test_ollama_can_let_a_model_think_but_never_speaks_the_reasoning() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["think"] is True
+        return httpx.Response(
+            200,
+            content=ndjson(
+                {"message": {"role": "assistant", "content": "", "thinking": "The user said hello..."}, "done": False},
+                {"message": {"role": "assistant", "content": "[Amused] Hello!"}, "done": False},
+                {"message": {"role": "assistant", "content": ""}, "done": True},
+            ),
+        )
+
+    brain = OllamaBrain("http://ollama.test", "qwen3.5:4b", think=True, transport=ollama_transport(handler))
+    pieces = [p async for p in brain.stream_reply([ChatMessage(role="user", content="hello")])]
+    assert "".join(pieces) == "[Amused] Hello!"
+
+
+def test_thinking_is_off_unless_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().ollama_think is False
+    monkeypatch.setenv("OLLAMA_THINK", "true")
+    assert Settings.from_env().ollama_think is True
 
 
 async def test_ollama_not_running_is_a_friendly_error() -> None:

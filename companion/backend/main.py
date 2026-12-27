@@ -75,7 +75,7 @@ NOT_HEARD = "I didn't catch any words in that. Hold the button (or Space) while 
 
 
 def ollama_brain(settings: Settings) -> ChatBrain:
-    return OllamaBrain(settings.ollama_url, settings.ollama_model)
+    return OllamaBrain(settings.ollama_url, settings.ollama_model, think=settings.ollama_think)
 
 
 def kokoro_voice(settings: Settings) -> SpeechEngine:

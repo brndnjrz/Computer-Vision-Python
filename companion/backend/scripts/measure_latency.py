@@ -43,7 +43,7 @@ LINES = (
 
 async def measure(model: str | None, rounds: int) -> None:
     settings = Settings.from_env()
-    brain = OllamaBrain(settings.ollama_url, model or settings.ollama_model)
+    brain = OllamaBrain(settings.ollama_url, model or settings.ollama_model, think=settings.ollama_think)
     voice = KokoroEngine(settings.voice_model_path, settings.voices_path, settings.tts_voice, settings.tts_speed)
     hearing = WhisperEngine(settings.whisper_path(), settings.whisper_model, device=settings.whisper_device)
 

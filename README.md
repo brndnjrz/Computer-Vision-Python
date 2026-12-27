@@ -9,7 +9,7 @@ Everything runs locally and uses public open-source libraries. The main ones are
 | Folder | What it is | Status |
 |---|---|---|
 | [`HandTracking/`](HandTracking/) | The original hand tracking scripts, built with OpenCV and MediaPipe | Done, kept as a reference |
-| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, and body language | Phases 1 and 3a-3d done, 3e (polish) in progress |
+| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, and body language | Phases 1 and 3 done (one item left); next is Phase 4, perception |
 | [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v10 done |
 
 ### HandTracking
@@ -35,11 +35,16 @@ Setup, running and troubleshooting are in [companion/README.md](companion/README
 
 The app is built in phases ([companion/ROADMAP.md](companion/ROADMAP.md)):
 
-1. **Gesture companion**: reacts to hand signs (done)
-2. **Mirror mode**: your face and body drive hers
-3. **Voice**: talk with her by text, push-to-talk or hands-free, and she answers out loud with lip-sync (done; polish in progress)
-4. **Mood awareness**: she adapts to how you look
-5. **AR desk pet**: she stands on your desk in the camera feed, and you can poke or pat her
+- **Phase 1: Gesture companion**: reacts to hand signs (done)
+- **Phase 3: Voice and conversation**: text, push-to-talk or hands-free, answered out loud with lip-sync (done; choosing her chat model is the last step)
+- **Phase 4: Perception**: she sees your face and body: presence, where you look, smiles, nods, shrugs, pointing
+- **Phase 5: Attention engine**: she decides what deserves a reaction, and her expressions follow what she is really doing
+- **Phase 6: Visual intelligence**: she answers questions about what you hold up or point at
+- **Phase 7: Memory**: she remembers recent events and, across restarts, what matters to you
+- **Phase 8: Cognitive core**: a fast path for conversation and a slower one for hard questions, plus tools she uses with your permission
+- **Phase 9: AR desk pet**: she stands on your desk in the camera feed, and you can poke or pat her
+
+Phase 2 (mirror mode) was folded into Phase 4.
 
 ### Avatar customization
 

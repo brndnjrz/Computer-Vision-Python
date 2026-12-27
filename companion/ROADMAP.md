@@ -1,99 +1,170 @@
 # Roadmap
 
-Each phase builds on the one before it. The end goal is NOVA (Neural Omniscience & Virtual
-Ascension): a digital intelligence you can talk with, who reads your mood, plus an AR desk pet you
-can touch with your hand.
+The goal is **NOVA** (Neural Omniscience & Virtual Ascension): a digital intelligence evolving toward
+superintelligence, not an assistant that runs errands. She should understand what is happening
+around her, remember what matters, decide what deserves her attention, and show what she is doing
+through her body and face. Everything runs locally on the Mac.
+
+Each phase builds on the one before it. Phases 1 and 3 keep their original numbers so older
+commits and pull requests still make sense. The old Phase 2 (mirror mode) and Phase 4 (mood
+awareness) are folded into the new Phases 4 and 5.
+
+## How NOVA is put together
+
+She is a set of separate systems, so one can be improved or swapped without rebuilding the rest:
+
+| System | What it does | Where it lives |
+|---|---|---|
+| Perception | Camera, hands, face, body, objects | `backend/vision/` |
+| Hearing and voice | Speech detection, speech to text, her voice, interruptions | `backend/voice/`, `frontend/src/voice/` |
+| Cognitive core | Language, reasoning, deciding what to say | `backend/chat/` (Ollama) |
+| Memory | The conversation, recent events, things you've told her | `backend/chat/session.py`, later SQLite |
+| Attention (Phase 5) | Decides what deserves a reaction, and which reaction wins | new |
+| Expression | Body, face, gaze, lip-sync | `frontend/src/character/` |
+| Actions (Phase 8) | Tools she may use, with your permission | new |
+
+Rules that hold across every phase:
+
+- **The chat model stays out of the animation loop.** Perception and animation run every frame;
+  the language model only decides what she says and the emotion of each sentence.
+- **Her behavior reflects real events.** When she looks like she is thinking, listening or
+  looking at something, it is because that is actually happening, not a random timer.
+- **Cues, not conclusions.** A frown might mean concentration, not frustration. She reacts to what
+  she can see without claiming to know how you feel.
+- **Private by default.** Camera frames are never recorded or stored. Heavier analysis of a frame
+  happens only when you ask. Screen sharing and tools need your explicit choice each time.
+- **Fast first.** A median of about 1.8 s from you finishing to her speaking is the bar. A bigger
+  model has to be clearly better to be worth being slower.
 
 ## Phase 1: Gesture companion (done)
 
 She reacts to hand signs and follows your hand with her eyes.
 
 - [x] Camera thread with MediaPipe Gesture Recognizer (Tasks API)
-- [x] Wave detection, gesture smoothing, finger counting
+- [x] Wave detection, gesture smoothing (held 0.3 s, fires once until released), finger counting
 - [x] WebSocket stream + MJPEG camera preview
 - [x] VRM character with idle motion, blinking, eye contact and 8 reactions
-- [x] Tune reaction poses against your own character model (checked on the restyled model with
-  `frontend/scripts/pose-sheet.ts`)
-- [x] Liveliness pass (`frontend/src/character/liveliness.ts`): natural blinks (fast close, slower
-  open, irregular gaps, occasional double blinks, fewer while watching your hand), eye darts and
-  brief glances away, drifting idle motion, idle actions (head tilts, a sigh, a weight shift), a
-  resting smile, expressions that fade out slower than they come on, and reactions that vary a
-  little each time with the head leading the body
+- [x] Poses checked against the restyled model with `frontend/scripts/pose-sheet.ts`
+- [x] Liveliness: natural blinks, eye darts, glances away, drifting idle motion, idle actions, a
+  resting smile, expressions that fade out slower than they come on, reactions that vary each time
 
-## Phase 2: Mirror mode
+## Phase 2: Mirror mode (folded into Phase 4)
 
-Your face and body drive hers.
+Face and body tracking now come first as Phase 4 (perception). Mirror mode, where your face and
+body drive hers, becomes an optional toggle there.
 
-- MediaPipe Face Landmarker: its blendshape scores (`eyeBlinkLeft`, `jawOpen`, `mouthSmileLeft`...)
-  map onto the VRM expressions (`blink`, `aa`, `happy`...). It also gives head rotation.
-- MediaPipe Pose Landmarker: shoulder, elbow and wrist positions -> arm bone rotations.
-- A toggle between "companion" (Phase 1 reactions) and "mirror" modes.
-- Backend: add the new tasks alongside the gesture recognizer in `vision/`. They all share the camera thread.
+## Phase 3: Voice and conversation (done, one item left)
 
-## Phase 3: Voice
+You talk with her and she talks back: the chat model through [Ollama](https://ollama.com),
+speech-to-text with faster-whisper, her voice with Kokoro.
 
-You talk to her and she talks back. Everything runs on your Mac: the chat model through
-[Ollama](https://ollama.com) (`llama3.2` to start), speech-to-text with faster-whisper and her
-voice with Kokoro. Nothing leaves the machine once the models are downloaded. The chat model sits
-behind one small interface (`backend/chat/brain.py`), so swapping it is a setting.
-
-### Phase 3a: Text chat with her brain (done)
-- [x] Backend talks to Ollama and streams the reply, split into sentences as they arrive.
-- [x] Personality in a system prompt; each sentence starts with an emotion tag such as `[Amused]`.
-      Missing or unknown tags fall back to a neutral face instead of breaking anything.
-- [x] Chat panel in the app. Her face changes sentence by sentence; while the model is writing she
-      glances up and to the side with the Thinking face.
-- Done when: you type a message and her first sentence appears within about a second, with a matching face.
+### Phase 3a: Text chat (done)
+- [x] Replies stream from Ollama, split into sentences, each tagged with an emotion.
+- [x] Chat panel; her face changes sentence by sentence.
 
 ### Phase 3b: Her voice (done)
-- [x] Kokoro speaks each sentence as soon as it is complete, while the rest is still being written.
-- [x] Simple lip-sync: her mouth (`aa`) opens with the loudness of the audio.
-- [x] Speaking state: each sentence's face starts with its audio; small nods on stressed words.
-- [x] Voice switch in the Chat panel; text-only fallback when the voice isn't installed or fails.
-- Done when: she says her replies out loud, her mouth moves, and speech starts within about 1.5 s.
+- [x] Kokoro speaks each sentence as soon as it is complete.
+- [x] Text-only fallback when the voice isn't installed or fails.
 
-### Phase 3c: Your voice (push-to-talk) (done)
-- [x] Hold the mic button or Space to talk. faster-whisper turns it into text, which goes into the same chat.
-- [x] Listening state: eye contact, the Listening face, a slight lean in, the occasional nod.
-- [x] Pressing while she is still talking stops her. Quick taps, blocked microphones and silent
-      recordings each get a clear message instead of a stray reply.
-- Done when: you hold the key, speak, let go, and she answers out loud.
+### Phase 3c: Push-to-talk (done)
+- [x] Hold the mic button or Space to talk; Listening state with eye contact and nods.
 
 ### Phase 3d: Hands-free conversation (done)
-- [x] Voice activity detection, so she notices when you start and stop talking. It learns the room's
-      background noise, and how much of her own voice the microphone picks up.
-- [x] Interrupting: if you talk while she speaks, she stops and listens. Her history keeps only what
-      you heard, marked as cut off.
-- [x] Memory of the conversation so far, beyond the last few turns: older messages become notes.
-- Done when: a back-and-forth works without touching the keyboard.
-  (Code and tests are in; this still needs checking with a real microphone in the running app.)
+- [x] Voice activity detection that learns the room's noise and how much of her own voice the
+      microphone picks up.
+- [x] Interrupting her by talking; she keeps only what you heard.
+- [x] Conversation memory beyond the last few turns, as notes.
 
 ### Phase 3e: Polish (current)
-- [x] Lip-sync that picks `aa` / `ih` / `ou` / `ee` / `oh` per sound (learned from her voice at startup).
-- [x] Nods timed to stressed words: found ahead in each sentence's vowel track, so the nod lands on the word.
-- [x] Latency tuning: `backend/scripts/measure_latency.py` times each stage. Her voice now starts on
-      the first clause of a long first sentence; median gap 2.8 s -> 1.8 s, worst 5.7 s -> 2.4 s.
-- [x] Body language: a relaxed, asymmetric resting stance (soft elbows, a hand at her waist, curled
-      fingers), slower breathing through chest and shoulders, weight shifts every 8-15 s, hand fidgets,
-      a hand-on-hip idle and a hand to her chin while thinking.
-- [x] Gesture reactions as layered, phased movements (notice, raise, hold, settle) with real finger
-      shapes, mirroring your hand, a one-eyed wink, and a high five that waits for you.
-- [ ] Try a 7-8B chat model (`ollama pull qwen2.5:7b` or `llama3.1:8b`, then compare with the
-      latency script).
+- [x] Lip-sync per vowel, learned from her voice.
+- [x] Nods timed to stressed words.
+- [x] Latency: her voice starts on the first clause of a long reply (median 2.8 s -> 1.8 s).
+- [x] Body language: relaxed resting stance, breathing, weight shifts, hand fidgets, thinking pose.
+- [x] Gesture reactions in phases (notice, raise, hold, settle) with finger shapes, mirroring,
+      a wink and a high five that waits for you.
+- [x] Identity: NOVA's personality prompt and name.
+- [x] Thinking switched off for conversation (`think: false`; `OLLAMA_THINK=true` turns it on).
+- [ ] Choose her chat model. Measured so far (median gap before she speaks, M2 16 GB):
+      `llama3.2` 1.8 s, `qwen3.5:4b` 3.1 s. Qwen 3.5 stays in character better and can also read
+      images (Phase 6), but is slower and its emotion tags fit less well. Still to try: `qwen3.5:9b`,
+      and a full 5-minute conversation with each.
 - Done when: a 5-minute conversation feels natural.
 
-## Phase 4: Mood awareness
+## Phase 4: Perception (face and body)
 
-She adjusts to how you look.
+She can see you, not just your hands. MediaPipe Face Landmarker (478 points, 52 expression scores,
+head rotation) and Pose Landmarker run beside the gesture recognizer on the same camera thread.
+These produce cues; Phase 5 decides what to do with them.
 
-- Estimate your mood (happy, frustrated, tired...) from the Phase 2 face blendshapes.
-- Pass the mood to the chat model so replies adapt ("you look frustrated" -> gentler, shorter answers).
-- Her own expression responds to yours.
+- [ ] Presence: someone is there, has just arrived, or has left.
+- [ ] Head direction: facing her, looking away, coming back.
+- [ ] Face cues: smile, raised eyebrows, head tilt, nod, shake.
+- [ ] Upper-body cues: shrug, leaning in or back, crossed arms, which way you are pointing.
+- [ ] Smoothing and a short per-person calibration (neutral face, normal distance), so cues hold
+      across lighting and people.
+- [ ] First reactions: she smiles back, mirrors a small head tilt, nods back.
+- [ ] Mirror mode toggle: your expressions and head drive hers directly.
+- Done when: she reliably notices you sit down, look away and come back, and answers a smile.
 
-## Phase 5: AR desk pet
+## Phase 5: Attention engine
+
+What makes her feel aware: knowing *when* to notice something, *what* matters, and *how* to react.
+
+- [ ] Scene state: one short-lived picture of the moment, updated continuously. Who is there,
+      where they are looking, the current gesture, what she is doing (listening, speaking,
+      thinking), and a list of recent events with times and confidence.
+- [ ] Priorities: decides which cues get a reaction, stops reactions from clashing (no wave while
+      she is answering a question), and keeps her from reacting to the same thing over and over.
+- [ ] Presence states: standby when you leave, looking up and greeting you when you return,
+      pausing when you look away mid-sentence.
+- [ ] Expression from real states: a glance up when recalling, a focused look when analyzing,
+      a tilt and raised brow when unsure, a small smile and nod when something is solved.
+- [ ] The scene state goes to the chat model with each message, so she can talk about what she sees.
+- [ ] Reactions without words are common; speaking without being asked stays rare.
+- Done when: she reacts to the right things at the right moments and is never distracting.
+
+## Phase 6: Visual intelligence
+
+She understands what is in front of her.
+
+- [ ] On-demand look: when you ask ("what am I holding?", "read this"), one camera frame goes to a
+      vision-capable model. Qwen 3.5 can read images, so this may not need a second model.
+- [ ] Continuous object labels with MediaPipe Object Detector (Apache 2.0, already in the stack).
+      Not Ultralytics YOLO: its AGPL license conflicts with this repo's MIT license.
+- [ ] Pointing: combine where your finger points with object positions, so "that one" and
+      "the one on the left" work (2D first, depth later).
+- [ ] She looks toward the object being discussed, and the camera preview can highlight it.
+- [ ] Reading text you hold up, through the vision model first; a dedicated OCR library only if
+      that falls short.
+- Done when: you can hold something up, ask about it, and get a correct, spoken answer.
+
+## Phase 7: Memory
+
+She remembers what happened and what matters to you.
+
+- [ ] Short-term: recent events from the scene state, so "what did I just show you?" and "did I
+      just wave?" have answers.
+- [ ] Long-term: things you tell her and your preferences, saved in SQLite across restarts.
+- [ ] You can see what she remembers and make her forget any of it.
+- Done when: she recalls something from yesterday's conversation without being reminded.
+
+## Phase 8: Cognitive core
+
+Better thinking without losing her speed.
+
+- [ ] Fast and slow paths: a quick model for conversation, a slower one (or the same model with
+      thinking on) for hard questions and image analysis, with her expression showing which is
+      running.
+- [ ] Tools with permission: local actions she can take, always confirmed before anything that
+      changes something.
+- [ ] Screen awareness: a window or screenshot you choose to share, never captured automatically.
+- [ ] Optional suggestions: she may bring something up on her own, off by default and rare.
+- Done when: she handles a hard question well while everyday chat stays as fast as today.
+
+## Phase 9: AR desk pet
 
 She stands on your desk in the live camera feed and reacts when you touch her.
 
-- Show the camera feed as the scene background (the `/api/video` stream from Phase 1 is a starting point).
-- Place her in the scene, scaled small.
-- Map your hand landmarks into 3D and check for contact with her head and body: poke vs. pat.
+- [ ] Camera feed as the scene background (the `/api/video` stream is a starting point).
+- [ ] Place her in the scene, scaled small.
+- [ ] Map your hand landmarks into 3D and check for contact with her head and body: poke vs. pat.

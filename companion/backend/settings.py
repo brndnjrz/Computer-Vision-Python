@@ -40,9 +40,12 @@ class Settings(BaseModel):
     # so labels are swapped by default. Set SWAP_HANDEDNESS=false if your camera reports them correctly.
     swap_handedness: bool = True
 
-    # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=llama3.2:3b etc. picks another one.
+    # Chat (Phase 3): a local model served by Ollama. OLLAMA_MODEL=qwen3.5:4b etc. picks another one.
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.2"
+    # Let models that can reason before answering (Qwen 3.5, DeepSeek R1) do so. Off: it adds seconds
+    # to every reply. OLLAMA_THINK=true turns it on; models that can't think then report an error.
+    ollama_think: bool = False
     companion_name: str = "NOVA"
 
     # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
