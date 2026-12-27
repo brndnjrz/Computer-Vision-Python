@@ -72,10 +72,14 @@ class OllamaBrain:
         *,
         temperature: float = 0.8,
         max_tokens: int = 220,
+        think: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
+        # Models like Qwen 3.5 can reason privately before answering. That takes seconds, so it is off
+        # for conversation. Ollama accepts `think: false` for models that can't think at all, too.
+        self.think = think
         self.temperature = temperature
         self.max_tokens = max_tokens
         self._transport = transport
@@ -104,6 +108,7 @@ class OllamaBrain:
             "model": self.model,
             "messages": [m.model_dump() for m in messages],
             "stream": True,
+            "think": self.think,
             # Keep the model loaded between messages, so replies after the first start quickly.
             "keep_alive": "30m",
             "options": {"temperature": self.temperature, "num_predict": self.max_tokens},
@@ -119,6 +124,7 @@ class OllamaBrain:
                     chunk = json.loads(line)
                     if "error" in chunk:
                         raise BrainError(f"Ollama reported an error: {chunk['error']}")
+                    # With thinking on, the reasoning arrives separately as "thinking" and is never spoken.
                     text = chunk.get("message", {}).get("content", "")
                     if text:
                         yield text

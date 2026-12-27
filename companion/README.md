@@ -20,7 +20,7 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 - **Hands-free (Phase 3d):** turn on Hands-free and just talk. She notices when you start and stop,
   you can talk over her to interrupt, and she keeps notes so she remembers earlier parts of the
   conversation.
-- **Polish (Phase 3e, current):** a relaxed, natural resting pose with breathing, weight shifts and
+- **Polish (Phase 3e):** a relaxed, natural resting pose with breathing, weight shifts and
   small hand movements; gestures that play in phases with real finger shapes; nods that land on
   stressed words; and replies that start sooner.
 
@@ -93,8 +93,18 @@ VRoid Studio (free) lets you design your own. You can also pick a file in the ap
 ollama pull llama3.2   # about 2 GB; run it again later to update the model
 ```
 
-The Ollama app (or `ollama serve`) must be running while you chat. To use another model, start
-the backend with `OLLAMA_MODEL=<name>`. Her name comes from `COMPANION_NAME` (default: `NOVA`; her
+The Ollama app (or `ollama serve`) must be running while you chat. The default model is
+`llama3.2`. To use another one, pull it and start the backend with `OLLAMA_MODEL` set to it, for
+example Qwen 3.5, which sounds more like NOVA but answers about a second later:
+
+```bash
+ollama pull qwen3.5:4b
+OLLAMA_MODEL=qwen3.5:4b uv run uvicorn main:app --reload --port 8000
+```
+
+Models that can reason before they answer (Qwen 3.5, DeepSeek R1) have that turned off, because it
+adds seconds to every reply. `OLLAMA_THINK=true` turns it on (only for models that support it).
+Her name comes from `COMPANION_NAME` (default: `NOVA`; her
 personality is in `backend/chat/persona.py`).
 
 **Her voice (Phase 3b):** install the voice package, then download the voice model (about 340 MB,
@@ -195,9 +205,9 @@ picks up so it can't interrupt her, but then you may need to speak up (or lower 
 in. The microphone stays open while the switch is on.
 
 **How quickly she answers:** `backend/scripts/measure_latency.py` times each stage with the real
-models (hearing you, the model's first sentence, her voice). On an M2 with `llama3.2` the gap is
-about 1.8 s, plus the 0.8 s of quiet hands-free waits for. To try a bigger chat model, pull it with
-Ollama and pass `--model`, then start the backend with `OLLAMA_MODEL` set to it.
+models (hearing you, the model's first sentence, her voice). On an M2 (16 GB), the median gap is
+about 1.8 s with `llama3.2` and 3.1 s with `qwen3.5:4b`, plus the 0.8 s of quiet hands-free waits
+for. Compare any model with `--model`, e.g. `.venv/bin/python scripts/measure_latency.py --model qwen3.5:4b`.
 
 **Her memory:** the last 12 messages go to the model word for word. Older ones are folded into
 short notes (written by the model itself, between replies), so she remembers your name, plans and
@@ -250,7 +260,7 @@ Many converted models only have working mouth shapes and blinks. The real fix is
 2. **Or use UniVRM in Unity** to edit the BlendShape clips the same way.
 3. **Or make the character in VRoid Studio**, which exports a full set of working expressions.
 
-Phase 2 (mirror mode) will drive her face from yours, which also needs those expressions to exist.
+Mirror mode (part of Phase 4, perception) will drive her face from yours, which also needs those expressions to exist.
 
 ## Tests
 
