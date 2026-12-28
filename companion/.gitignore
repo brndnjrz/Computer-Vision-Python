@@ -22,3 +22,6 @@ dist/
 
 # Character models are personal and often have license limits on sharing. Keep them out of git.
 frontend/public/models/*.vrm
+
+# Her long-term memory (Phase 7): personal, never committed
+backend/data/

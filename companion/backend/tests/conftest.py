@@ -45,3 +45,11 @@ def open_hand() -> list[Landmark]:
 @pytest.fixture
 def fist() -> list[Landmark]:
     return make_hand((False, False, False, False), thumb_up=False)
+
+
+@pytest.fixture(autouse=True)
+def no_memory_on_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never touch her real notebook. Memory tests pass their own store to create_app."""
+    import main
+
+    monkeypatch.setattr(main, "sqlite_memory", lambda settings: None)

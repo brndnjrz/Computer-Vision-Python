@@ -154,14 +154,26 @@ She understands what is in front of her.
 - [ ] Try it with real objects and the real camera, and tune the hold and point rules.
 - Done when: you can hold something up, ask about it, and get a correct, spoken answer.
 
-## Phase 7: Memory
+## Phase 7: Memory (built, being tried)
 
 She remembers what happened and what matters to you.
 
-- [ ] Short-term: recent events from the scene state, so "what did I just show you?" and "did I
-      just wave?" have answers.
-- [ ] Long-term: things you tell her and your preferences, saved in SQLite across restarts.
-- [ ] You can see what she remembers and make her forget any of it.
+- [x] Short-term: a 30-minute timeline in the scene state (arrivals, gestures, cues, things picked
+      up, close looks), sent when you ask about the recent past, so "what did I just show you?" and
+      "did I just wave?" have answers. Kept in RAM only.
+- [x] Long-term: facts about you and a one-line summary per conversation, saved in SQLite
+      (`backend/data/memory.sqlite3`) across restarts (`backend/memory/`).
+      - "Remember that..." saves at once, pinned; she also picks facts up herself when the
+        conversation goes quiet or you close the app.
+      - A fact is dropped unless most of its meaningful words are yours (catches invented memories);
+        a changed fact replaces the old one.
+      - Each reply gets only the few memories that fit, plus last time's summary at the start.
+- [x] You can see what she remembers and make her forget any of it (the Memory panel,
+      `/api/memories`).
+- [x] Checked with `qwen3.5:4b`: from a test conversation it kept the job, the boss's name, the exam
+      and the love of rainy days, left out what NOVA herself suggested, and the next day opened with
+      "did your bakery shift go smoothly yesterday?"
+- [ ] Use it for a few days and tune what she keeps and how often she brings things up.
 - Done when: she recalls something from yesterday's conversation without being reminded.
 
 ## Phase 8: Cognitive core

@@ -94,6 +94,11 @@ class ChatSession:
         self.name = companion_name
         self.base_prompt = system_prompt(companion_name)
         self.history: list[ChatMessage] = []
+        # The whole conversation, never trimmed, for her long-term memory (memory/keeper.py).
+        # `reviewed`: how much of it she has already gone through for facts.
+        self.log: list[ChatMessage] = []
+        self.reviewed = 0
+        self.summary_id: int | None = None
         # Her notes on the conversation older than `history`, written by the model itself.
         self.memory = ""
         self._turn: _Turn | None = None
@@ -102,13 +107,23 @@ class ChatSession:
     def system(self) -> ChatMessage:
         return self.system_with(None)
 
-    def system_with(self, scene: str | None, looking: bool = False) -> ChatMessage:
-        """Her instructions, plus her notes and what she sees right now (only for this one reply)."""
+    @property
+    def first(self) -> bool:
+        """Nothing said yet in this conversation."""
+        return not self.log and self._turn is None
+
+    def system_with(self, scene: str | None, looking: bool = False, memories: str | None = None) -> ChatMessage:
+        """Her instructions, plus her notes and what she sees right now (only for this one reply).
+
+        `memories` is what she recalls from earlier conversations (memory/recall.py).
+        """
         content = self.base_prompt
         if looking:
             content += LOOK_RULE
         elif scene:
             content += SCENE_RULE
+        if memories:
+            content += memories
         if self.memory:
             content += f"\n\nWhat you remember from earlier in this conversation: {self.memory}"
         return ChatMessage(role="system", content=content)
@@ -119,23 +134,27 @@ class ChatSession:
         scene: str | None = None,
         image: str | None = None,
         brain: ChatBrain | None = None,
+        memories: str | None = None,
+        note: str | None = None,
     ) -> AsyncIterator[ServerMessage]:
         """Streams her reply as chat messages. Raises BrainError if the model fails.
 
         `scene` describes what she sees (scene.py). It goes to the model with this message only.
         `image` is a base64 camera frame for a close look; `brain` the model to send it to (one that
-        reads images). Neither is kept: the history only has your words.
+        reads images). Neither is kept: the history only has your words. `memories` goes into her
+        instructions for this reply, `note` onto your message (a memory was just saved).
 
         The exchange is only added to the history once the reply is complete, so a failed reply
         does not leave half a conversation behind. An interrupted one is added by `interrupted()`.
         """
         user = ChatMessage(role="user", content=text.strip())
         # The camera note rides on this message only; the history keeps your words alone.
-        content = user.content + (SCENE_NOTE.format(scene=scene) if scene else "")
+        content = user.content + (SCENE_NOTE.format(scene=scene) if scene else "") + (note or "")
         if image:
             content += LOOK_NOTE
         asked = ChatMessage(role="user", content=content, images=[image] if image else None)
-        messages = [self.system_with(scene, looking=image is not None), *self.history[-MAX_CONTEXT_MESSAGES:], asked]
+        system = self.system_with(scene, looking=image is not None, memories=memories)
+        messages = [system, *self.history[-MAX_CONTEXT_MESSAGES:], asked]
         turn = self._turn = _Turn(user)
         mode = "looking" if image else thinking_mode(text)
         yield ThinkingMessage(mode=mode)
@@ -164,15 +183,26 @@ class ChatSession:
             raise BrainError("She didn't come up with an answer. Try asking again.")
         spoken = " ".join(s.text for s in turn.sentences)
         # The model sees its own earlier replies with their tags, which keeps it using them.
-        self.history += [user, ChatMessage(role="assistant", content="".join(raw).strip())]
+        exchange = [user, ChatMessage(role="assistant", content="".join(raw).strip())]
+        self.history += exchange
+        self.log += exchange
         turn.complete = True
         yield DoneMessage(text=spoken)
 
-    def greeting(self, away_s: float, scene: str | None = None) -> AsyncIterator[ServerMessage]:
+    def greeting(
+        self, away_s: float, scene: str | None = None, memories: str | None = None
+    ) -> AsyncIterator[ServerMessage]:
         """She welcomes you back without being asked. Streams like a reply."""
         minutes = round(away_s / 60)
         away = "about a minute" if minutes <= 1 else f"about {minutes} minutes"
-        return self.reply(GREETING_NOTE.format(away=away), scene)
+        return self.reply(GREETING_NOTE.format(away=away), scene, memories=memories)
+
+    def last_reply(self) -> str | None:
+        """What she said in her last finished reply, without emotion tags."""
+        for message in reversed(self.log):
+            if message.role == "assistant":
+                return _plain(message.content).rstrip(" -")
+        return None
 
     def interrupted(self, spoken: int | None) -> None:
         """You talked over her. Remember only what she got to say: her first `spoken` sentences
@@ -183,9 +213,13 @@ class ChatSession:
         said = turn.sentences if spoken is None else turn.sentences[: max(spoken, 0)]
         if turn.complete:
             del self.history[-2:]  # replace the full reply she didn't finish saying
-        self.history.append(turn.user)
+            del self.log[-2:]
+        kept = [turn.user]
         if said:
-            self.history.append(ChatMessage(role="assistant", content=_tagged(said) + " -"))
+            kept.append(ChatMessage(role="assistant", content=_tagged(said) + " -"))
+        self.history += kept
+        self.log += kept
+        self.reviewed = min(self.reviewed, len(self.log))
 
     def sounds_like_her(self, heard: str) -> bool:
         """True if what the microphone heard is just her own recent words coming back through the

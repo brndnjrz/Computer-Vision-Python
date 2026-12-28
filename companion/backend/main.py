@@ -13,6 +13,7 @@ import contextlib
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
+from datetime import date
 from contextlib import asynccontextmanager
 from typing import Protocol
 
@@ -44,6 +45,13 @@ from chat.protocol import (
     client_message,
 )
 from chat.session import ChatSession
+from chat.thinking import thinking_mode
+from memory.asked import remember_request
+from memory.dates import pin_dates
+from memory.keeper import MemoryKeeper
+from memory.recall import NOT_SAVED_NOTE, SAVED_NOTE, Recall, recall
+from memory.store import ForgetResponse, MemoriesResponse, MemoryStore
+from memory.words import similar
 from voice.stt import DisabledHearing, HearingError, Transcriber, WhisperEngine
 from voice.tts import DisabledVoice, KokoroEngine, SpeechEngine, VoiceError
 from protocol import HealthResponse, ObjectState, VisionStatus, VisionUpdate
@@ -96,6 +104,11 @@ def ollama_vision_brain(settings: Settings) -> ChatBrain | None:
     return OllamaBrain(settings.ollama_url, settings.ollama_vision_model, think=settings.ollama_think)
 
 
+def sqlite_memory(settings: Settings) -> MemoryStore | None:
+    """Her notebook on disk, or None when memory is switched off."""
+    return MemoryStore(settings.memory_path) if settings.memory_enabled else None
+
+
 def kokoro_voice(settings: Settings) -> SpeechEngine:
     if not settings.tts_enabled:
         return DisabledVoice(settings.tts_voice)
@@ -115,6 +128,7 @@ def create_app(
     vision_brain_factory: Callable[[Settings], ChatBrain | None] = ollama_vision_brain,
     voice_factory: VoiceFactory = kokoro_voice,
     hearing_factory: HearingFactory = whisper_hearing,
+    memory_factory: Callable[[Settings], MemoryStore | None] | None = None,
 ) -> FastAPI:
     app_settings = settings or Settings.from_env()
 
@@ -132,6 +146,10 @@ def create_app(
         app.state.vision_brain = vision_brain_factory(app_settings)
         app.state.voice = voice_factory(app_settings)
         app.state.hearing = hearing_factory(app_settings)
+        # Looked up when the app starts (not when it is defined), so tests can swap it.
+        app.state.memory = (memory_factory or sqlite_memory)(app_settings)
+        # Memory reviews that outlive their chat connection (you closed the tab).
+        app.state.background = set()
         # Load the speech models in the background, so startup stays quick and the first use doesn't wait.
         warm_ups = [getattr(engine, "warm_up", None) for engine in (app.state.voice, app.state.hearing)]
         warming = [asyncio.create_task(warm_up()) for warm_up in warm_ups if warm_up]
@@ -140,8 +158,10 @@ def create_app(
             yield
         finally:
             vision.stop()
-            for task in warming:
+            for task in [*warming, *app.state.background]:
                 task.cancel()
+            if app.state.memory is not None:
+                app.state.memory.close()
 
     app = FastAPI(title="Anime Companion - Vision Backend", lifespan=lifespan)
 
@@ -161,6 +181,40 @@ def create_app(
             return SceneResponse(scene=snapshot, description=describe(snapshot))
         except Exception as exc:
             logger.error("Unexpected error in scene_now: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Internal server error") from exc
+
+    @app.get("/api/memories", response_model=MemoriesResponse)
+    async def list_memories(request: Request) -> MemoriesResponse:
+        """Everything she remembers about you, newest first."""
+        try:
+            store: MemoryStore | None = request.app.state.memory
+            return MemoriesResponse(enabled=store is not None, memories=store.all() if store else [])
+        except Exception as exc:
+            logger.error("Unexpected error in list_memories: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Internal server error") from exc
+
+    @app.delete("/api/memories/{memory_id}", response_model=ForgetResponse)
+    async def forget_memory(memory_id: int, request: Request) -> ForgetResponse:
+        """Make her forget one thing."""
+        try:
+            store: MemoryStore | None = request.app.state.memory
+            if store is None or not store.delete(memory_id):
+                raise HTTPException(status_code=404, detail="She doesn't have that memory.")
+            return ForgetResponse(deleted=1)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error("Unexpected error in forget_memory: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Internal server error") from exc
+
+    @app.delete("/api/memories", response_model=ForgetResponse)
+    async def forget_everything(request: Request) -> ForgetResponse:
+        """Make her forget everything she remembers about you."""
+        try:
+            store: MemoryStore | None = request.app.state.memory
+            return ForgetResponse(deleted=store.clear() if store else 0)
+        except Exception as exc:
+            logger.error("Unexpected error in forget_everything: %s", exc, exc_info=True)
             raise HTTPException(status_code=500, detail="Internal server error") from exc
 
     @app.get("/api/video")
@@ -215,6 +269,8 @@ def create_app(
         vision: VisionSource = websocket.app.state.vision
         vision_brain: ChatBrain | None = websocket.app.state.vision_brain
         session = ChatSession(brain, app_settings.companion_name)
+        store: MemoryStore | None = websocket.app.state.memory
+        keeper = MemoryKeeper(store, brain, app_settings.companion_name) if store else None
         described_at = float("-inf")  # when the camera note last went to the model
 
         def camera_note() -> str | None:
@@ -355,11 +411,33 @@ def create_app(
                 )
             )
 
+        def remember(text: str) -> Recall | None:
+            """What she recalls for this message, marked as used."""
+            if store is None:
+                return None
+            recalled = recall(store, text, first=session.first)
+            store.touch(recalled.used)
+            return recalled
+
+        def save_asked(fact: str) -> str:
+            """You asked her to remember something: saved now, pinned. Says the same thing again updates it."""
+            if store is None:
+                return NOT_SAVED_NOTE
+            fact = pin_dates(fact, date.fromtimestamp(store.now()))
+            same = next((m for m in store.all("fact") if similar(fact, m.text)), None)
+            if same is not None:
+                store.replace(same.id, fact)
+            else:
+                store.add("fact", fact, "asked", pinned=True)
+            return SAVED_NOTE.format(fact=fact)
+
         async def handle(incoming: UserMessage | VoiceMessage | Greet) -> None:
             try:
                 seen = camera_note()
                 if isinstance(incoming, Greet):
-                    await respond(session.greeting(incoming.away_s, seen), incoming.speak)
+                    recalled = remember("")
+                    memories = recalled.text if recalled else None
+                    await respond(session.greeting(incoming.away_s, seen, memories), incoming.speak)
                     return
                 if isinstance(incoming, VoiceMessage):
                     text = await listen(incoming)
@@ -378,7 +456,21 @@ def create_app(
                 focus = pick_focus(scene.snapshot().objects, text, looking)
                 if focus is not None:
                     await show_focus(focus)
-                await respond(session.reply(text, seen, image=image, brain=eyes), incoming.speak)
+                if thinking_mode(text) == "recalling":
+                    # A question about the recent past: what happened in the last half hour goes too.
+                    past = scene.recent_past()
+                    if past:
+                        seen = f"{seen} {past}" if seen else past
+                asked = remember_request(text)
+                note = save_asked(asked) if asked else None
+                recalled = remember(text)
+                stream = session.reply(
+                    text, seen, image=image, brain=eyes, memories=recalled.text if recalled else None, note=note
+                )
+                replies = len(session.log)
+                await respond(stream, incoming.speak)
+                if image and len(session.log) > replies:
+                    scene.showed(focus.label if focus else None, session.last_reply())
             except asyncio.CancelledError:
                 raise
             except WebSocketDisconnect:
@@ -389,6 +481,11 @@ def create_app(
 
         reply_task: asyncio.Task[None] | None = None
         memory_task: asyncio.Task[bool] | None = None
+        review_task: asyncio.Task[bool] | None = None
+
+        async def review_when_quiet() -> bool:
+            await asyncio.sleep(app_settings.memory_review_after_s)
+            return await keeper.review(session) if keeper else False
 
         async def cancel(task: asyncio.Task | None) -> bool:
             """Cancel a task and wait for it to wind down. True if it was still running."""
@@ -418,9 +515,14 @@ def create_app(
             return True
 
         def after_reply(task: asyncio.Task[None]) -> None:
-            # Between replies, fold older messages into her memory notes (in the background).
-            nonlocal memory_task
-            if task.cancelled() or not session.needs_memory_update():
+            # Between replies, fold older messages into her memory notes (in the background), and once
+            # things have been quiet for a while, review the conversation for her long-term memory.
+            nonlocal memory_task, review_task
+            if task.cancelled():
+                return
+            if keeper and (review_task is None or review_task.done()):
+                review_task = asyncio.create_task(review_when_quiet())
+            if not session.needs_memory_update():
                 return
             if memory_task is None or memory_task.done():
                 memory_task = asyncio.create_task(session.update_memory())
@@ -453,6 +555,7 @@ def create_app(
                 if reply_task and not reply_task.done():
                     await interrupt(None)
                 await cancel(memory_task)
+                await cancel(review_task)
                 reply_task = asyncio.create_task(handle(incoming))
                 reply_task.add_done_callback(after_reply)
         except WebSocketDisconnect:
@@ -464,9 +567,15 @@ def create_app(
             except Exception:  # the socket may already be gone
                 pass
         finally:
-            for task in (reply_task, memory_task):
+            for task in (reply_task, memory_task, review_task):
                 if task and not task.done():
                     task.cancel()
+            if keeper and len(session.log) > session.reviewed:
+                # You closed the app: one last review, which may finish after this connection is gone.
+                background: set[asyncio.Task[bool]] = websocket.app.state.background
+                final = asyncio.create_task(keeper.review(session))
+                background.add(final)
+                final.add_done_callback(background.discard)
 
     return app
 
