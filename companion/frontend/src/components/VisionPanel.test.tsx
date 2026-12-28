@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { VisionUpdate } from '../vision/types';
-import { VisionPanel } from './VisionPanel';
+import { describeObjects, VisionPanel } from './VisionPanel';
 
 const running: VisionUpdate = {
   type: 'vision',
@@ -156,3 +156,28 @@ describe('VisionPanel attention', () => {
     expect(screen.getByText('Attention: Resting: nobody there')).toBeInTheDocument();
   });
 });
+
+describe('VisionPanel objects', () => {
+  const cup = { id: 1, label: 'cup', score: 0.9, box: { x: 0.6, y: 0.4, w: 0.2, h: 0.2 }, held_by: 'Right' as const, pointed: false };
+  const book = { id: 2, label: 'book', score: 0.7, box: { x: 0.1, y: 0.4, w: 0.2, h: 0.2 }, held_by: null, pointed: true };
+
+  it('lists what is in view, what you hold or point at, and what she is looking at', () => {
+    const update: VisionUpdate = {
+      ...running,
+      objects: [cup, book],
+      focus_id: 2,
+      perception: { face: 'off', body: 'off', objects: 'ready' },
+    };
+    expect(describeObjects(update)).toBe('cup (in your right hand), book (pointed at, she is looking at it)');
+    render(<VisionPanel connection="open" latest={update} recentEvents={[]} />);
+    expect(screen.getByText(/Objects: cup \(in your right hand\)/)).toBeInTheDocument();
+  });
+
+  it('says when the object model is missing', () => {
+    const update: VisionUpdate = { ...running, perception: { face: 'ready', body: 'ready', objects: 'missing' } };
+    render(<VisionPanel connection="open" latest={update} recentEvents={[]} />);
+    expect(screen.getByText(/Object labels:/)).toBeInTheDocument();
+    expect(screen.getByText(/download_model.py/)).toBeInTheDocument();
+  });
+});
+

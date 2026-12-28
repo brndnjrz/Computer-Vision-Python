@@ -63,3 +63,14 @@ describe('standby', () => {
     expect(pose.expressions.Amused).toBeGreaterThan(0.5);
   });
 });
+
+describe('taking a close look', () => {
+  it('looks at the camera, a touch low, with an intent face', () => {
+    const gaze = thinkingGaze(half, 'looking');
+    expect(gaze.x).toBe(0);
+    expect(gaze.y).toBeLessThan(0);
+    expect(targetPose(1, null, CENTER, { thinking: true, thinkingMode: 'looking' }).expressions).toEqual(
+      THINKING_STYLES.looking.face,
+    );
+  });
+});

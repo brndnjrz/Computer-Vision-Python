@@ -8,7 +8,8 @@ export interface Sentence {
 export type ChatEntry =
   /** `transcribing`: a push-to-talk recording whose words haven't come back yet. */
   | { id: number; role: 'user'; text: string; transcribing?: boolean }
-  | { id: number; role: 'companion'; sentences: Sentence[]; pending: boolean }
+  /** `looking`: she is taking a close look through the camera before she answers. */
+  | { id: number; role: 'companion'; sentences: Sentence[]; pending: boolean; looking?: boolean }
   | { id: number; role: 'error'; text: string };
 
 export interface ChatState {
@@ -131,7 +132,15 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           return withEntry(state, { role: 'error', text: `Her voice stopped: ${message.detail}` });
         case 'thinking':
           // Busy here too: a greeting starts without a message from you.
-          return { ...withEntry(state, { role: 'companion', sentences: [], pending: true }), busy: true };
+          return {
+            ...withEntry(state, {
+              role: 'companion',
+              sentences: [],
+              pending: true,
+              ...(message.mode === 'looking' ? { looking: true } : {}),
+            }),
+            busy: true,
+          };
         case 'sentence':
           return updatePending(state, (sentences) => ({
             sentences: [...sentences, { text: message.text, emotion: message.emotion }],

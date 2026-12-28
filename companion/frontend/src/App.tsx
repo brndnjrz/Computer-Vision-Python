@@ -72,6 +72,18 @@ export function App() {
     [player],
   );
   const [voiceOn, setVoiceOn] = useState(true);
+  // Show her: the next message goes with a camera frame. It turns itself off once used.
+  const [lookOn, setLookOn] = useState(false);
+  const lookRef = useRef(false);
+  lookRef.current = lookOn;
+  const takeLook = useCallback((): boolean => {
+    const look = lookRef.current;
+    if (look) {
+      lookRef.current = false;
+      setLookOn(false);
+    }
+    return look;
+  }, []);
   const handleModelLoaded = useCallback(
     (info: ModelInfo | null) => {
       setModelInfo(info);
@@ -87,6 +99,7 @@ export function App() {
       thinkingRef.current = true;
       stageRef.current?.setThinking(true, mode);
     },
+    onFocus: (x, y) => stageRef.current?.setFocus({ x, y }),
     onSentence: (index, text, emotion, tone) => {
       thinkingRef.current = false;
       replyVoice.sentence(index, text, emotion, tone);
@@ -139,9 +152,9 @@ export function App() {
       // Sending is a click or key press, which is when browsers allow sound to start.
       if (speak) player.unlock();
       replyVoice.begin(speak);
-      send(text, speak);
+      send(text, speak, takeLook());
     },
-    [voiceOn, voiceReady, player, replyVoice, send],
+    [voiceOn, voiceReady, player, replyVoice, send, takeLook],
   );
 
   // Push-to-talk: hold to talk, let go to send. She stops talking and listens while you hold.
@@ -165,7 +178,7 @@ export function App() {
       setListening(false);
       const speak = voiceOn && voiceReady;
       replyVoice.begin(speak);
-      sendRecording(recording.base64, recording.mime, speak);
+      sendRecording(recording.base64, recording.mime, speak, false, takeLook());
     },
     onCancel: () => setListening(false),
   });
@@ -190,7 +203,7 @@ export function App() {
       setListening(false);
       const speak = voiceOn && voiceReady;
       replyVoice.begin(speak);
-      sendRecording(recording.base64, recording.mime, speak, true);
+      sendRecording(recording.base64, recording.mime, speak, true, takeLook());
     },
     onDiscard: () => setListening(false),
   });
@@ -245,6 +258,8 @@ export function App() {
               onTalkRelease={talk.release}
               handsFree={{ on: handsFreeOn, ...handsFree }}
               onHandsFreeChange={handleHandsFreeChange}
+              lookOn={lookOn}
+              onLookChange={setLookOn}
             />
             <VisionPanel
               connection={vision.connection}

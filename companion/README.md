@@ -30,6 +30,9 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
   answer, no reacting to the same thing over and over. She rests when you leave and greets you when
   you come back, pauses when you look away mid-reply, can talk about what she sees, and her thinking
   face follows what she is really doing (remembering, working something out, weighing an opinion).
+- **Visual intelligence (Phase 6):** she knows the everyday objects in view and which one you hold
+  or point at. Ask "what am I holding?" or "read this" and she takes a close look through the
+  camera, reads labels and writing, and looks at the thing she is talking about.
 
 ## How it fits together
 
@@ -40,12 +43,13 @@ Webcam -> backend (Python)                          -> frontend (browser)
           wave detection + gesture debouncing            idle      resting stance, breathing, weight shifts
           MediaPipe finds face + body        attention engine (AttentionEngine.ts) decides what
           cues: sat down, smile, nod, ...    gets a reaction, then:
-          scene state (scene.py)                         talk      listening, thinking, speaking
-                                                         cue       smiling back, nodding back
+          MediaPipe finds objects, held or               talk      listening, thinking, speaking
+          pointed at; scene state (scene.py)             cue       smiling back, nodding back
 Mic    -> Whisper (your words)                           gesture   arm + fingers, in phases
           Ollama (her reply, sentence by     --WS-->     face      emotions, wink, lip-sync
-          sentence) -> Kokoro (her voice)                gaze      eyes and head
-                                                       three.js + three-vrm draws her
+          sentence) -> Kokoro (her voice)                gaze      eyes and head, and the object
+          a close look sends one camera                            she is talking about
+          frame with the message                     three.js + three-vrm draws her
 ```
 
 The chat model never drives the animation frame by frame: it only picks an emotion per sentence.
@@ -57,13 +61,16 @@ layers every frame.
   The same thread runs the Face Landmarker and Pose Landmarker when their models are present:
   `vision/face.py` reads head direction and expressions, `vision/body.py` shrugs and crossed arms,
   and `vision/perception.py` combines them with presence into cues (`arrived`, `smile`, `nod`, ...).
-  `scene.py` keeps the scene state: who is there, where they look, and recent events with times
-  and confidence. A short note from it goes to the chat model with each message, and it can be
+  `vision/objects.py` tracks everyday objects from MediaPipe's Object Detector and works out which
+  one you hold or point at. `scene.py` keeps the scene state: who is there, where they look, the
+  objects in view, and recent events with times and confidence. A short note from it goes to the chat model with each message, and it can be
   read at `/api/scene`.
   Results stream to the browser over the WebSocket at `/ws/vision`. A live camera preview
   with landmarks drawn on it is at `/api/video`.
 - **backend/chat/**: chat with a local model. `brain.py` talks to Ollama, `persona.py` is her
   personality and emotion tags, `sentences.py` splits the streamed reply into tagged sentences.
+  `looking.py` decides when a message needs a close look (one camera frame sent to the model) and
+  which object it is about.
   Replies stream to the browser over the WebSocket at `/ws/chat`.
 - **backend/voice/**: speech. `stt.py` turns your recording into text with faster-whisper.
   `tts.py` turns each sentence of hers into a WAV with Kokoro, while the rest of the reply is
@@ -91,7 +98,7 @@ unset UV_INDEX_URL UV_DEFAULT_INDEX NPM_CONFIG_REGISTRY
 ```bash
 cd companion/backend
 uv sync                                  # creates .venv and installs dependencies
-uv run python scripts/download_model.py  # MediaPipe gesture, face and body models (~18 MB)
+uv run python scripts/download_model.py  # MediaPipe gesture, face, body and object models (~25 MB)
 ```
 
 **Frontend:**
@@ -305,6 +312,50 @@ frame or you switch it off.
 `BODY_ENABLED=false` switches one off to save CPU. The body model runs on every second frame
 (`BODY_EVERY_N_FRAMES=2`) because body cues are slow. If a model is missing, hands keep working and
 the panel shows how to download it; downloading while the app runs turns it on within a few seconds.
+
+## Showing her things
+
+With the object model downloaded (`uv run python scripts/download_model.py`, about 7 MB more), she
+knows what is in front of the camera: everyday things like a cup, a bottle, a phone, a book, a
+laptop, scissors or an apple (the 80 labels of the COCO dataset). The camera preview draws a box
+around each one, and the Vision panel lists them: "Objects: cup (in your right hand), book (pointed
+at)". People are left out; face, body and hands cover you.
+
+- **Holding.** A thing counts as held when your palm or two fingertips are on it.
+- **Pointing.** Point with your index finger and the object nearest the line of your finger is
+  the one you mean. Pointing at the camera doesn't pick anything.
+- **Left and right are yours.** "The one on the left" means your left, as in the mirrored preview.
+
+**Asking about something.** Ask "what am I holding?", "what is this?", "read this", "what does it
+say?", "what colour is my mug?" or "how many fingers am I holding up?", typed or spoken. She then
+takes a close look: one camera frame goes to the chat model with your message, the chat bubble says
+**Taking a look**, and she answers from the picture. It is the real camera image (not mirrored, so
+writing reads the right way), without the preview's drawings, and it is only used for that one
+reply. It is never saved or added to the conversation history. A close look takes a few seconds
+longer than a normal reply (about 4 s to the first word on an M2).
+
+The camera button next to the message box asks for a close look with your next message, whatever
+you say. It switches itself off after that message.
+
+**She looks at it.** When her reply is about one object (the one you point at, then the one you
+hold, then one you name, like "the cup" or "the one on the right"), her eyes and head turn toward
+it for a few seconds and the camera preview gives it a thicker outline.
+
+**Which model reads the picture.** `qwen3.5:4b`, the default chat model, reads images, so nothing
+else is needed. With a chat model that can't (`llama3.2`), set a second one for close looks:
+
+```bash
+OLLAMA_MODEL=llama3.2 OLLAMA_VISION_MODEL=qwen3.5:4b uv run uvicorn main:app --reload --port 8000
+```
+
+Without one, she says she can't take a close look. `LOOK_ENABLED=false` turns close looks off,
+`OBJECTS_ENABLED=false` turns the object labels off. The detector runs on every fifth frame
+(`OBJECTS_EVERY_N_FRAMES=5`) and ignores guesses below 40% (`OBJECT_MIN_SCORE=0.4`).
+
+**Limits.** The object labels are a quick guess from a small model: it misses things that aren't in
+its 80 labels, and gets some wrong (a remote can read as a phone). The close look is far better,
+and is what she uses when you ask. Small print far from the camera may be unreadable at the
+camera's 640x480; hold it closer.
 
 ## Her attention
 

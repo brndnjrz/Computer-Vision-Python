@@ -44,6 +44,20 @@ SCENE_RULE = (
     "ask what you see, say only what the note says. Otherwise don't mention it unless it really matters."
 )
 SCENE_NOTE = "\n\n[Camera note: {scene}]"
+# With a close look, the picture is the truth and the note's object labels only a hint.
+LOOK_RULE = (
+    "\n\nWith this message you also get a picture: you just took a close look through your camera. "
+    "Answer from what is in the picture. Read any writing exactly as it is written. If something is "
+    "unclear, too small or cut off, say so instead of guessing. Don't add places or things you can't see "
+    "(a desk, a kitchen). Talk as if you simply see it: never mention a picture, a photo or a note."
+)
+# Small models get mirror images wrong, so left and right come from the camera note (already
+# worked out from the user's side), and the picture is trusted for what things are and say.
+LOOK_NOTE = (
+    "\n\n[The picture is your camera's view of the user right now. For which hand or which side, go by "
+    "the camera note, not the picture. For what things are and what writing says, trust the picture "
+    "over the note's guesses.]"
+)
 
 # What she is told when you come back after a long time away (see greeting()). Kept in the history,
 # so she knows she already said hello.
@@ -88,29 +102,42 @@ class ChatSession:
     def system(self) -> ChatMessage:
         return self.system_with(None)
 
-    def system_with(self, scene: str | None) -> ChatMessage:
+    def system_with(self, scene: str | None, looking: bool = False) -> ChatMessage:
         """Her instructions, plus her notes and what she sees right now (only for this one reply)."""
         content = self.base_prompt
-        if scene:
+        if looking:
+            content += LOOK_RULE
+        elif scene:
             content += SCENE_RULE
         if self.memory:
             content += f"\n\nWhat you remember from earlier in this conversation: {self.memory}"
         return ChatMessage(role="system", content=content)
 
-    async def reply(self, text: str, scene: str | None = None) -> AsyncIterator[ServerMessage]:
+    async def reply(
+        self,
+        text: str,
+        scene: str | None = None,
+        image: str | None = None,
+        brain: ChatBrain | None = None,
+    ) -> AsyncIterator[ServerMessage]:
         """Streams her reply as chat messages. Raises BrainError if the model fails.
 
         `scene` describes what she sees (scene.py). It goes to the model with this message only.
+        `image` is a base64 camera frame for a close look; `brain` the model to send it to (one that
+        reads images). Neither is kept: the history only has your words.
 
         The exchange is only added to the history once the reply is complete, so a failed reply
         does not leave half a conversation behind. An interrupted one is added by `interrupted()`.
         """
         user = ChatMessage(role="user", content=text.strip())
         # The camera note rides on this message only; the history keeps your words alone.
-        asked = ChatMessage(role="user", content=user.content + SCENE_NOTE.format(scene=scene)) if scene else user
-        messages = [self.system_with(scene), *self.history[-MAX_CONTEXT_MESSAGES:], asked]
+        content = user.content + (SCENE_NOTE.format(scene=scene) if scene else "")
+        if image:
+            content += LOOK_NOTE
+        asked = ChatMessage(role="user", content=content, images=[image] if image else None)
+        messages = [self.system_with(scene, looking=image is not None), *self.history[-MAX_CONTEXT_MESSAGES:], asked]
         turn = self._turn = _Turn(user)
-        mode = thinking_mode(text)
+        mode = "looking" if image else thinking_mode(text)
         yield ThinkingMessage(mode=mode)
 
         splitter = SentenceSplitter(first_clause_words=FIRST_CLAUSE_WORDS)
@@ -125,7 +152,7 @@ class ChatSession:
                 turn.sentences.append(sentence)
             return out
 
-        async for chunk in self.brain.stream_reply(messages):
+        async for chunk in (brain or self.brain).stream_reply(messages):
             raw.append(chunk)
             for message in emit(splitter.feed(chunk)):
                 yield message

@@ -135,19 +135,23 @@ What makes her feel aware: knowing *when* to notice something, *what* matters, a
 - [ ] Try it for a while and tune the timings.
 - Done when: she reacts to the right things at the right moments and is never distracting.
 
-## Phase 6: Visual intelligence
+## Phase 6: Visual intelligence (built, being tried)
 
 She understands what is in front of her.
 
-- [ ] On-demand look: when you ask ("what am I holding?", "read this"), one camera frame goes to a
-      vision-capable model. Qwen 3.5 can read images, so this may not need a second model.
-- [ ] Continuous object labels with MediaPipe Object Detector (Apache 2.0, already in the stack).
+- [x] On-demand look: when you ask ("what am I holding?", "read this") or press the camera
+      button, one clean camera frame goes with your message to a model that reads images.
+      `qwen3.5:4b` does, so no second model is needed (`OLLAMA_VISION_MODEL` for chat models that
+      can't). The frame is used for that reply only, never stored (`backend/chat/looking.py`).
+- [x] Continuous object labels with MediaPipe Object Detector (EfficientDet-Lite0, Apache 2.0),
+      tracked across frames so each object keeps an id (`backend/vision/objects.py`).
       Not Ultralytics YOLO: its AGPL license conflicts with this repo's MIT license.
-- [ ] Pointing: combine where your finger points with object positions, so "that one" and
-      "the one on the left" work (2D first, depth later).
-- [ ] She looks toward the object being discussed, and the camera preview can highlight it.
-- [ ] Reading text you hold up, through the vision model first; a dedicated OCR library only if
-      that falls short.
+- [x] Pointing and holding: the object along your index finger, and the one in your hand, are
+      marked, so "that one" and "the one on the left" work (2D for now, depth later).
+- [x] She looks toward the object being discussed, and the camera preview highlights it.
+- [x] Reading text you hold up, through the vision model. In a test it read a label and its date
+      exactly; a dedicated OCR library only if that falls short.
+- [ ] Try it with real objects and the real camera, and tune the hold and point rules.
 - Done when: you can hold something up, ask about it, and get a correct, spoken answer.
 
 ## Phase 7: Memory

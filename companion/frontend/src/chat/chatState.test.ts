@@ -151,3 +151,20 @@ describe('a greeting she starts herself', () => {
     expect(done.entries).toEqual([{ id: 1, role: 'companion', sentences: [{ text: 'Welcome back!', emotion: 'Amused' }], pending: false }]);
   });
 });
+
+describe('taking a close look', () => {
+  it('marks her pending reply as looking, then fills it in', () => {
+    const looking = run(ready, { kind: 'sent', text: 'what is this' }, { kind: 'server', message: { type: 'thinking', mode: 'looking' } });
+    expect(looking.entries[1]).toEqual({ id: 2, role: 'companion', sentences: [], pending: true, looking: true });
+    const answered = chatReducer(looking, {
+      kind: 'server',
+      message: { type: 'sentence', index: 0, text: 'A mug.', emotion: null },
+    });
+    expect(answered.entries[1]).toMatchObject({ sentences: [{ text: 'A mug.', emotion: null }] });
+  });
+
+  it('ignores the focus message (the character uses it)', () => {
+    const state = run(ready);
+    expect(chatReducer(state, { kind: 'server', message: { type: 'focus', object_id: 3, label: 'cup', x: 0.6, y: 0.5 } })).toBe(state);
+  });
+});

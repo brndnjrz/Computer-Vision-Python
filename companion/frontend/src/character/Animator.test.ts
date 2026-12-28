@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import type { GestureName } from '../vision/types';
 import {
+  FOCUS_S,
   Animator,
   attentionFromPalm,
   idlePose,
@@ -344,5 +345,28 @@ describe('Animator', () => {
       return deepest;
     };
     expect(nodDepth(true)).toBeGreaterThan(nodDepth(false) + 0.015);
+  });
+});
+
+describe('looking at what you show her', () => {
+  it('looks toward the object her reply is about, then back', () => {
+    const vrm = fakeVrm();
+    const animator = new Animator(vrm, new THREE.PerspectiveCamera(), () => 0.5);
+    run(animator, 1);
+    const before = animator.lookTarget.position.x;
+    animator.setFocus({ x: 0.9, y: 0.5 });
+    run(animator, 1);
+    const focused = animator.lookTarget.position.x;
+    expect(focused).toBeGreaterThan(before + 0.2);
+    run(animator, FOCUS_S + 1);
+    expect(animator.lookTarget.position.x).toBeLessThan(focused - 0.2);
+  });
+
+  it('keeps her hands down while she takes a close look', () => {
+    const vrm = fakeVrm();
+    const animator = new Animator(vrm, new THREE.PerspectiveCamera(), () => 0.5);
+    animator.setThinking(true, 'looking');
+    run(animator, 3);
+    expect(boneZ(vrm, 'rightUpperArm')).toBeCloseTo(RELAXED_ARMS.rightUpperArm![2], 1);
   });
 });

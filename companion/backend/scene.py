@@ -1,7 +1,7 @@
 """The scene: one short-lived picture of the moment, kept up to date from the vision stream.
 
 Who is there and for how long, where they are looking, their expression and posture, what their
-hands are doing, what she is doing, and a list of recent events with times and confidence. It is
+hands are doing, what they hold or point at and what else is in view, what she is doing, and a list of recent events with times and confidence. It is
 what lets her talk about what she sees: `describe()` turns it into a few plain sentences that go to
 the chat model with each message. The browser can read it at /api/scene.
 """
@@ -16,7 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from protocol import CueName, GestureName, VisionUpdate
+from protocol import CueName, GestureName, ObjectState, VisionUpdate
+from vision.objects import where
 
 Activity = Literal["idle", "thinking", "speaking"]
 
@@ -32,6 +33,8 @@ BROWS_UP = 0.3
 TILTED_DEG = 12.0
 LEANING_IN = 1.2
 SITTING_BACK = 0.83
+# Besides what they hold or point at, at most this many other objects are mentioned.
+MAX_OTHER_OBJECTS = 3
 
 GESTURE_DONE: dict[GestureName, str] = {
     "wave": "waved at you",
@@ -93,6 +96,7 @@ class Scene(BaseModel):
     expression: list[str] = Field(default_factory=list)
     posture: list[str] = Field(default_factory=list)
     hands: list[str] = Field(default_factory=list)
+    objects: list[ObjectState] = Field(default_factory=list)
     activity: Activity = "idle"
     events: list[SceneEvent] = Field(default_factory=list)
 
@@ -172,6 +176,7 @@ class SceneState:
             activity=self.activity,
             events=events,
             hands=[_hand(h.handedness, h.gesture, h.pointing) for h in update.hands],
+            objects=list(update.objects),
         )
         if self._present is None:
             return scene
@@ -183,6 +188,7 @@ class SceneState:
         else:
             scene.away_for_s = since
             scene.hands = []
+            scene.objects = []
             return scene
 
         face = update.face
@@ -219,6 +225,27 @@ def _hand(handedness: str, gesture: GestureName | None, pointing: str | None) ->
     if gesture:
         return f"{side} hand showing {GESTURE_HELD[gesture]}"
     return f"{side} hand raised"
+
+
+def _article(label: str) -> str:
+    return f"an {label}" if label[:1] in "aeiou" else f"a {label}"
+
+
+def object_phrase(obj: ObjectState) -> str:
+    """"a cup in their right hand", "a bottle they are pointing at (on their left)", "a laptop (in front of them)"."""
+    if obj.held_by is not None:
+        return f"{_article(obj.label)} in their {obj.held_by.lower()} hand"
+    if obj.pointed:
+        return f"{_article(obj.label)} they are pointing at ({where(obj.box)})"
+    return f"{_article(obj.label)} ({where(obj.box)})"
+
+
+def _objects_line(objects: list[ObjectState]) -> str | None:
+    active = [o for o in objects if o.held_by is not None or o.pointed]
+    others = [o for o in objects if o.held_by is None and not o.pointed][:MAX_OTHER_OBJECTS]
+    if not active and not others:
+        return None
+    return f"Objects you can make out (a quick guess, not a close look): {_join([object_phrase(o) for o in active + others])}."
 
 
 def _duration(seconds: float) -> str:
@@ -268,6 +295,10 @@ def describe(scene: Scene, events_within_s: float = DESCRIBE_EVENTS_S) -> str | 
             lines.append(f"They are {_join(state)}.")
     if scene.hands:
         lines.append(f"You see their {_join(scene.hands)}.")
+    if scene.present is not False:
+        objects = _objects_line(scene.objects)
+        if objects:
+            lines.append(objects)
 
     within = min(events_within_s, DESCRIBE_EVENTS_S)
     recent = [e for e in scene.events if e.ago_s <= within][:MAX_DESCRIBED_EVENTS]

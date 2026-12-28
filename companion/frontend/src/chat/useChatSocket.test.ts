@@ -90,6 +90,28 @@ describe('useChatSocket', () => {
     expect(result.current.chat.busy).toBe(true);
   });
 
+  it('asks for a close look only when told to, and reports what her reply is about', () => {
+    const focus: [number, number, string][] = [];
+    const { result } = renderHook(() =>
+      useChatSocket({ onFocus: (x, y, label) => focus.push([x, y, label]) }, 'ws://test/ws/chat'),
+    );
+    const live = FakeSocket.instances[FakeSocket.instances.length - 1];
+    act(() => {
+      live.open();
+      live.receive(READY);
+    });
+
+    act(() => result.current.send('what is this', true, true));
+    act(() => live.receive({ type: 'focus', object_id: 4, label: 'cup', x: 0.7, y: 0.5 }));
+    act(() => result.current.sendRecording('UklGRg==', 'audio/webm', true, false, true));
+
+    expect(live.sent).toEqual([
+      JSON.stringify({ type: 'user_message', text: 'what is this', speak: true, look: true }),
+      JSON.stringify({ type: 'voice_message', audio_base64: 'UklGRg==', mime: 'audio/webm', speak: true, hands_free: false, look: true }),
+    ]);
+    expect(focus).toEqual([[0.7, 0.5, 'cup']]);
+  });
+
   it('tells the backend when you talk over her', () => {
     const { result } = renderHook(() => useChatSocket({}, 'ws://test/ws/chat'));
     const live = FakeSocket.instances[FakeSocket.instances.length - 1];

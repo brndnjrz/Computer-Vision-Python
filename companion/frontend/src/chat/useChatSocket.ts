@@ -12,6 +12,8 @@ const NOT_SENT = "Not connected to the backend, so that message wasn't sent. Try
 export interface ChatHandlers {
   /** She started on a reply. */
   onThinking?: (mode: ThinkingMode | null) => void;
+  /** Her reply is about the object at x, y in the mirrored preview (0..1). */
+  onFocus?: (x: number, y: number, label: string) => void;
   /** One finished sentence of her reply. */
   onSentence?: (index: number, text: string, emotion: string | null, tone: Tone | null) => void;
   /** Her voice for sentence `index` (base64 WAV), with her mouth shapes for it if known. */
@@ -27,10 +29,10 @@ export interface ChatHandlers {
 export interface ChatSocket {
   connection: ConnectionState;
   chat: ChatState;
-  /** Send a message. `speak` false keeps her quiet for this reply. */
-  send: (text: string, speak?: boolean) => void;
+  /** Send a message. `speak` false keeps her quiet for this reply; `look` sends a camera frame with it. */
+  send: (text: string, speak?: boolean, look?: boolean) => void;
   /** Send a push-to-talk recording. Her reply follows once she has heard it. */
-  sendRecording: (audioBase64: string, mime: string, speak?: boolean, handsFree?: boolean) => void;
+  sendRecording: (audioBase64: string, mime: string, speak?: boolean, handsFree?: boolean, look?: boolean) => void;
   /** You talked over her: stop her reply. `spoken` is how many of her sentences you heard. */
   interrupt: (spoken: number | null) => void;
   /** You came back after a long time away. The backend decides whether she says hello. */
@@ -80,6 +82,7 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
         }
         dispatch({ kind: 'server', message });
         if (message.type === 'thinking') handlersRef.current.onThinking?.(message.mode ?? null);
+        if (message.type === 'focus') handlersRef.current.onFocus?.(message.x, message.y, message.label);
         if (message.type === 'sentence') {
           handlersRef.current.onSentence?.(message.index, message.text, message.emotion, message.tone ?? null);
         }
@@ -120,10 +123,10 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
   }, []);
 
   const send = useCallback(
-    (text: string, speak = true) => {
+    (text: string, speak = true, look = false) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      if (post({ type: 'user_message', text: trimmed, speak })) {
+      if (post({ type: 'user_message', text: trimmed, speak, ...(look ? { look } : {}) })) {
         dispatch({ kind: 'sent', text: trimmed });
       } else {
         dispatch({ kind: 'server', message: { type: 'error', detail: NOT_SENT } });
@@ -132,8 +135,9 @@ export function useChatSocket(handlers: ChatHandlers, url: string = chatSocketUr
     [post],
   );
   const sendRecording = useCallback(
-    (audioBase64: string, mime: string, speak = true, handsFree = false) => {
-      if (post({ type: 'voice_message', audio_base64: audioBase64, mime, speak, hands_free: handsFree })) {
+    (audioBase64: string, mime: string, speak = true, handsFree = false, look = false) => {
+      const message: ClientMessage = { type: 'voice_message', audio_base64: audioBase64, mime, speak, hands_free: handsFree };
+      if (post(look ? { ...message, look } : message)) {
         dispatch({ kind: 'sentRecording' });
       } else {
         dispatch({ kind: 'server', message: { type: 'error', detail: NOT_SENT } });

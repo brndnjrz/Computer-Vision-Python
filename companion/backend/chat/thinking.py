@@ -12,7 +12,8 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-ThinkingMode = Literal["recalling", "analyzing", "considering"]
+# "looking": she is taking a close look at a camera frame (chat/looking.py), not reading your words.
+ThinkingMode = Literal["recalling", "analyzing", "considering", "looking"]
 Tone = Literal["unsure", "solved"]
 
 _RECALLING = re.compile(

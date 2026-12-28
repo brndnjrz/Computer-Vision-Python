@@ -85,6 +85,25 @@ export interface CueEvent {
 export interface PerceptionStatus {
   face: FeatureState;
   body: FeatureState;
+  objects?: FeatureState;
+}
+
+/** A rectangle in the mirrored preview, 0..1. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** An object in view (backend vision/objects.py). `id` stays the same while it is in view. */
+export interface ObjectState {
+  id: number;
+  label: string;
+  score: number;
+  box: Box;
+  held_by: Handedness | null;
+  pointed: boolean;
 }
 
 export interface GestureEvent {
@@ -110,6 +129,9 @@ export interface VisionUpdate {
   cues?: CueEvent[];
   present?: boolean;
   perception?: PerceptionStatus;
+  objects?: ObjectState[];
+  /** The object her current reply is about, highlighted in the preview. */
+  focus_id?: number | null;
 }
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';

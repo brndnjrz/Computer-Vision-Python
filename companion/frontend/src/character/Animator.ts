@@ -197,7 +197,12 @@ export const THINKING_STYLES: Record<ThinkingMode, { head: Rotation; face: Expre
   analyzing: { head: [0.05, 0, 0], face: { Focused: 0.55, Thinking: 0.2 } },
   // Weighing an opinion: head tilted, curious.
   considering: { head: [-0.02, 0, 0.1], face: { Curious: 0.35, Thinking: 0.3 } },
+  // Taking a close look through the camera: chin down a little, eyes intent, no hand to the chin.
+  looking: { head: [0.06, 0, 0], face: { Focused: 0.45, Curious: 0.2 } },
 };
+
+/** How long she keeps looking at the object her reply is about. */
+export const FOCUS_S = 5;
 
 export const STANDBY_FACE: ExpressionPose = { relaxed: 0.35 };
 const STANDBY_HEAD: Rotation = [0.07, 0, 0.03];
@@ -361,6 +366,7 @@ export class Animator {
   private standby = false;
   private thinkingMode: ThinkingMode | null = null;
   private thinking = false;
+  private focus: { at: Attention; until: number } | null = null;
   private listening = false;
   private nextListenNodAt = Infinity;
   private lastListenNodAt = -Infinity;
@@ -510,6 +516,15 @@ export class Animator {
     this.speech.clear();
   }
 
+  /**
+   * Her reply is about the object at `point` (mirrored camera coordinates, like your hand): she looks
+   * toward it for a few seconds. Null looks away again.
+   */
+  setFocus(point: Point2D | null, seconds: number = FOCUS_S): void {
+    this.focus = point ? { at: attentionFromPalm(point), until: this.elapsed + seconds } : null;
+    if (point) this.blinker.request(this.elapsed);
+  }
+
   setAttention(palm: Point2D | null): void {
     this.attentionGoal = attentionFromPalm(palm);
     this.tracking = palm !== null;
@@ -522,12 +537,15 @@ export class Animator {
     const cue = cueFrame(this.elapsed, this.cue);
     // With your face in view she looks at you, not just straight ahead. Your hand still wins.
     const you = this.face ? faceAttention(this.face.position) : LISTENING_GAZE;
+    if (this.focus && this.elapsed >= this.focus.until) this.focus = null;
+    const focus = this.focus?.at ?? null;
     this.gaze.setHold(
       reactionGaze(this.elapsed, this.reaction) ??
+        focus ??
         (this.listening ? you : this.thinking ? this.thinkingLook : cue?.eyeContact ? you : null),
     );
-    const goal = this.tracking ? this.attentionGoal : this.standby ? STANDBY_LOOK : you;
-    const gaze = this.gaze.update(this.elapsed, dt, goal, this.tracking, (size) => {
+    const goal = focus ?? (this.tracking ? this.attentionGoal : this.standby ? STANDBY_LOOK : you);
+    const gaze = this.gaze.update(this.elapsed, dt, goal, this.tracking || focus !== null, (size) => {
       if (size > BLINK_ON_GAZE_JUMP) this.blinker.request(this.elapsed);
     });
     this.lookTarget.position.set(gaze.eyes.x * 0.6, gaze.eyes.y * 0.4, 0);
@@ -542,7 +560,8 @@ export class Animator {
     const mirroring = this.mirror && this.face !== null;
     const busy = reacting || this.tracking || this.thinking || this.listening || line !== null || cue !== null || mirroring;
     const idleAction = this.idle.update(this.elapsed, busy);
-    const handToChin = this.thinking && this.elapsed - this.thinkingSince >= THINKING_HAND_AFTER_S ? 1 : 0;
+    const pondering = this.thinking && this.thinkingMode !== 'looking';
+    const handToChin = pondering && this.elapsed - this.thinkingSince >= THINKING_HAND_AFTER_S ? 1 : 0;
     const stanceSpeed = handToChin > this.thinkingStance ? STANCE_IN_SPEED : STANCE_OUT_SPEED;
     this.thinkingStance += (handToChin - this.thinkingStance) * dampFactor(stanceSpeed, dt);
     const target = targetPose(this.elapsed, this.reaction, gaze.head, {

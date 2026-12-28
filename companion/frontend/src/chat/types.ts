@@ -25,7 +25,7 @@ export interface HearingStatus {
 }
 
 /** What kind of thinking her reply needs (backend chat/thinking.py). */
-export type ThinkingMode = 'recalling' | 'analyzing' | 'considering';
+export type ThinkingMode = 'recalling' | 'analyzing' | 'considering' | 'looking';
 /** She hedges (unsure) or has just worked something out (solved). */
 export type Tone = 'unsure' | 'solved';
 
@@ -35,6 +35,8 @@ export type ServerMessage =
   | { type: 'not_heard' }
   | { type: 'interrupted' }
   | { type: 'thinking'; mode?: ThinkingMode | null }
+  /** The object her reply is about, centered at x, y in the mirrored preview (0..1). */
+  | { type: 'focus'; object_id: number; label: string; x: number; y: number }
   | { type: 'sentence'; index: number; text: string; emotion: string | null; tone?: Tone | null }
   | {
       type: 'audio';
@@ -50,8 +52,9 @@ export type ServerMessage =
   | { type: 'error'; detail: string };
 
 export type ClientMessage =
-  | { type: 'user_message'; text: string; speak: boolean }
-  | { type: 'voice_message'; audio_base64: string; mime: string; speak: boolean; hands_free: boolean }
+  /** `look`: send a camera frame with this message, so she takes a close look. */
+  | { type: 'user_message'; text: string; speak: boolean; look?: boolean }
+  | { type: 'voice_message'; audio_base64: string; mime: string; speak: boolean; hands_free: boolean; look?: boolean }
   | { type: 'interrupt'; spoken: number | null }
   /** You came back after a long time away; she may welcome you (the backend keeps it rare). */
   | { type: 'greet'; away_s: number; speak: boolean }

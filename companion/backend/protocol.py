@@ -101,6 +101,26 @@ class BodyState(BaseModel):
     arms_crossed: bool = False
 
 
+class Box(BaseModel):
+    """A rectangle in normalized image coordinates (0..1), mirrored like a selfie view."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class ObjectState(BaseModel):
+    """An object in view (Phase 6), steady across frames. `id` stays the same while it is in view."""
+
+    id: int
+    label: str  # one of the detector's everyday labels: cup, bottle, cell phone, book...
+    score: float
+    box: Box
+    held_by: Handedness | None = None
+    pointed: bool = False  # you are pointing at it
+
+
 class CueEvent(BaseModel):
     """Something she noticed about you, sent once when it happens."""
 
@@ -112,6 +132,7 @@ class CueEvent(BaseModel):
 class PerceptionStatus(BaseModel):
     face: FeatureState = "off"
     body: FeatureState = "off"
+    objects: FeatureState = "off"
 
 
 class VisionStatus(BaseModel):
@@ -131,6 +152,9 @@ class VisionUpdate(BaseModel):
     body: BodyState | None = None  # None when body tracking is not running
     cues: list[CueEvent] = Field(default_factory=list)
     present: bool = False  # someone is sitting there (face or body seen, with a little patience)
+    objects: list[ObjectState] = Field(default_factory=list)
+    # The object her current reply is about (highlighted in the preview, she looks at it), if any.
+    focus_id: int | None = None
     perception: PerceptionStatus = Field(default_factory=PerceptionStatus)
 
 
