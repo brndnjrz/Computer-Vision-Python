@@ -9,7 +9,7 @@ Everything runs locally and uses public open-source libraries. The main ones are
 | Folder | What it is | Status |
 |---|---|---|
 | [`HandTracking/`](HandTracking/) | The original hand tracking scripts, built with OpenCV and MediaPipe | Done, kept as a reference |
-| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, body language, seeing your face and body, the things you show her, and remembering you | Phases 1, 3 and 4 done; Phases 5 (attention), 6 (visual intelligence) and 7 (memory) built and being tried |
+| [`companion/`](companion/) | NOVA, the companion app: gestures, conversation by voice, body language, seeing your face and body, the things you show her, and remembering you and who you are | Phases 1, 3 and 4 done; Phases 5 (attention), 6 (visual intelligence) and 7 (memory) built and being tried |
 | [`avatar-customization/`](avatar-customization/) | Blender scripts that restyle the companion's 3D model | v10 done |
 
 ### HandTracking

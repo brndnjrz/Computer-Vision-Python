@@ -35,7 +35,8 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
   camera, reads labels and writing, and looks at the thing she is talking about.
 - **Memory (Phase 7):** she remembers you from one day to the next: your name, the people in your
   life, your plans, and what you talked about last time. Say "remember that..." and she keeps it.
-  The Memory panel shows everything she remembers, and you can make her forget any of it.
+  A short private profile you write tells her who you are from the first hello. The Memory panel
+  shows everything she remembers, and you can make her forget any of it.
 
 ## How it fits together
 
@@ -78,7 +79,8 @@ layers every frame.
 - **backend/memory/**: her long-term memory, in one SQLite file (`backend/data/memory.sqlite3`).
   `store.py` is the notebook, `asked.py` handles "remember that...", `review.py` is her own review
   of a conversation (facts and a one-line summary), `keeper.py` decides when that runs, and
-  `recall.py` picks the few memories that go with each reply. Listed and deleted at `/api/memories`.
+  `recall.py` picks the few memories that go with each reply. `profile.py` reads your profile
+  (`backend/data/profile.md`) and notices when you edit it. Listed and deleted at `/api/memories`.
 - **backend/voice/**: speech. `stt.py` turns your recording into text with faster-whisper.
   `tts.py` turns each sentence of hers into a WAV with Kokoro, while the rest of the reply is
   still being written, and `visemes.py` works out which vowel her mouth should form at each moment.
@@ -256,6 +258,22 @@ She remembers you from one conversation, and one day, to the next. Everything is
 on your Mac, `backend/data/memory.sqlite3`, which git ignores. Camera pictures are never kept, only
 words.
 
+- **Tell her who you are.** Write a short profile of yourself in `backend/data/profile.md`: who you
+  are, what kind of person you are, how you like to be talked to. Start from the example:
+
+  ```bash
+  cd companion/backend && mkdir -p data && cp profile.example.md data/profile.md
+  ```
+
+  Plain sentences about yourself in the third person ("Their name is Alex."), like the example, so
+  she reads them as being about you. Headings and `<!-- comments -->` are skipped. Keep it to a few
+  hundred words: she reads it with every reply, and anything past 3,500 characters (about 550
+  words) is cut, with a warning in the backend log. She has it in mind in every reply, so she knows
+  you from the first hello, and she is told to bring up your work or private details only when they
+  matter. It is private (git ignores `backend/data/`), edits apply on her next reply without a
+  restart, and the Memory panel shows it under **Who you are**. It makes the first reply of a
+  conversation about a second slower and later ones a few tenths of a second slower (measured with
+  about 300 words, on an M2). It is used whether or not `MEMORY_ENABLED` is on.
 - **Ask her to remember.** Start a message with "remember that..." (or "don't forget...", "keep in
   mind..."), typed or spoken: "remember that my sister's name is Ana". It is saved at once, worded
   about you ("Their sister's name is Ana."), and marked **You asked**. Saying it again updates it.
@@ -276,13 +294,15 @@ words.
 - **The last half hour.** Ask "did I just wave?" or "what did I show you a minute ago?" and she gets
   a short timeline of the last 30 minutes: arrivals, gestures, smiles and nods, things you picked up
   and what you showed her up close. This part is never saved.
-- **The Memory panel** in the sidebar lists everything she remembers, under **About you** and
-  **Past conversations**, with dates. The x next to an entry makes her forget it; **Forget
+- **The Memory panel** in the sidebar shows your profile under **Who you are** (Show to read it
+  all) and lists everything she remembers, under **About you** and **Past conversations**, with
+  dates. The x next to an entry makes her forget it; **Forget
   everything** wipes it all (after asking).
 
 Settings: `MEMORY_ENABLED=false` turns long-term memory off (she forgets everything when the app
 closes, as before Phase 7). `MEMORY_REVIEW_AFTER_S` (default 120) is how long the conversation must
-be quiet before she reviews it. `MEMORY_PATH` moves the file.
+be quiet before she reviews it. `MEMORY_PATH` moves the file, and `PROFILE_PATH` moves your
+profile.
 
 With `qwen3.5:4b` a review takes about 4 to 5 seconds and runs in the background, so it never slows
 a reply. If you talk while it runs, it stops and tries again at the next quiet spell.

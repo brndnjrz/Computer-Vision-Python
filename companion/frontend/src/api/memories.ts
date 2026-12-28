@@ -17,6 +17,8 @@ export interface Memory {
 export interface MemoriesResponse {
   enabled: boolean;
   memories: Memory[];
+  /** Your profile (backend/data/profile.md) as she reads it, if there is one. */
+  profile?: string | null;
 }
 
 export class MemoryApiError extends Error {}

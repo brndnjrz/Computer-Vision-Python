@@ -49,6 +49,7 @@ from chat.thinking import thinking_mode
 from memory.asked import remember_request
 from memory.dates import pin_dates
 from memory.keeper import MemoryKeeper
+from memory.profile import PROFILE_RULE, Profile
 from memory.recall import NOT_SAVED_NOTE, SAVED_NOTE, Recall, recall
 from memory.store import ForgetResponse, MemoriesResponse, MemoryStore
 from memory.words import similar
@@ -109,6 +110,11 @@ def sqlite_memory(settings: Settings) -> MemoryStore | None:
     return MemoryStore(settings.memory_path) if settings.memory_enabled else None
 
 
+def local_profile(settings: Settings) -> Profile:
+    """Your profile file (it may not exist; then she just doesn't have one)."""
+    return Profile(settings.profile_path)
+
+
 def kokoro_voice(settings: Settings) -> SpeechEngine:
     if not settings.tts_enabled:
         return DisabledVoice(settings.tts_voice)
@@ -148,6 +154,7 @@ def create_app(
         app.state.hearing = hearing_factory(app_settings)
         # Looked up when the app starts (not when it is defined), so tests can swap it.
         app.state.memory = (memory_factory or sqlite_memory)(app_settings)
+        app.state.profile = local_profile(app_settings)
         # Memory reviews that outlive their chat connection (you closed the tab).
         app.state.background = set()
         # Load the speech models in the background, so startup stays quick and the first use doesn't wait.
@@ -188,7 +195,12 @@ def create_app(
         """Everything she remembers about you, newest first."""
         try:
             store: MemoryStore | None = request.app.state.memory
-            return MemoriesResponse(enabled=store is not None, memories=store.all() if store else [])
+            profile: Profile | None = request.app.state.profile
+            return MemoriesResponse(
+                enabled=store is not None,
+                memories=store.all() if store else [],
+                profile=profile.text() if profile else None,
+            )
         except Exception as exc:
             logger.error("Unexpected error in list_memories: %s", exc, exc_info=True)
             raise HTTPException(status_code=500, detail="Internal server error") from exc
@@ -271,6 +283,7 @@ def create_app(
         session = ChatSession(brain, app_settings.companion_name)
         store: MemoryStore | None = websocket.app.state.memory
         keeper = MemoryKeeper(store, brain, app_settings.companion_name) if store else None
+        profile: Profile | None = websocket.app.state.profile
         described_at = float("-inf")  # when the camera note last went to the model
 
         def camera_note() -> str | None:
@@ -411,13 +424,18 @@ def create_app(
                 )
             )
 
-        def remember(text: str) -> Recall | None:
-            """What she recalls for this message, marked as used."""
-            if store is None:
-                return None
-            recalled = recall(store, text, first=session.first)
-            store.touch(recalled.used)
-            return recalled
+        def remember(text: str) -> str | None:
+            """What she has in mind for this message: your profile (kept on the session, see
+            ChatSession.about), and the memories that fit."""
+            parts: list[str] = []
+            about = profile.text() if profile else None
+            session.about = PROFILE_RULE.format(profile=about) if about else None
+            if store is not None:
+                recalled: Recall = recall(store, text, first=session.first)
+                store.touch(recalled.used)
+                if recalled.text:
+                    parts.append(recalled.text)
+            return "".join(parts) or None
 
         def save_asked(fact: str) -> str:
             """You asked her to remember something: saved now, pinned. Says the same thing again updates it."""
@@ -435,9 +453,7 @@ def create_app(
             try:
                 seen = camera_note()
                 if isinstance(incoming, Greet):
-                    recalled = remember("")
-                    memories = recalled.text if recalled else None
-                    await respond(session.greeting(incoming.away_s, seen, memories), incoming.speak)
+                    await respond(session.greeting(incoming.away_s, seen, remember("")), incoming.speak)
                     return
                 if isinstance(incoming, VoiceMessage):
                     text = await listen(incoming)
@@ -463,10 +479,7 @@ def create_app(
                         seen = f"{seen} {past}" if seen else past
                 asked = remember_request(text)
                 note = save_asked(asked) if asked else None
-                recalled = remember(text)
-                stream = session.reply(
-                    text, seen, image=image, brain=eyes, memories=recalled.text if recalled else None, note=note
-                )
+                stream = session.reply(text, seen, image=image, brain=eyes, memories=remember(text), note=note)
                 replies = len(session.log)
                 await respond(stream, incoming.speak)
                 if image and len(session.log) > replies:

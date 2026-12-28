@@ -99,6 +99,10 @@ class ChatSession:
         self.log: list[ChatMessage] = []
         self.reviewed = 0
         self.summary_id: int | None = None
+        # Who the user is, in their words (memory/profile.py), set before each reply. It comes right
+        # after her personality, before anything that changes per message, so Ollama can reuse its
+        # work on that unchanged start and replies stay quick.
+        self.about: str | None = None
         # Her notes on the conversation older than `history`, written by the model itself.
         self.memory = ""
         self._turn: _Turn | None = None
@@ -118,6 +122,8 @@ class ChatSession:
         `memories` is what she recalls from earlier conversations (memory/recall.py).
         """
         content = self.base_prompt
+        if self.about:
+            content += self.about
         if looking:
             content += LOOK_RULE
         elif scene:

@@ -14,6 +14,7 @@ DEFAULT_FACE_MODEL_PATH = BACKEND_DIR / "models" / "face_landmarker.task"
 DEFAULT_POSE_MODEL_PATH = BACKEND_DIR / "models" / "pose_landmarker_lite.task"
 DEFAULT_OBJECT_MODEL_PATH = BACKEND_DIR / "models" / "efficientdet_lite0.tflite"
 DEFAULT_MEMORY_PATH = BACKEND_DIR / "data" / "memory.sqlite3"
+DEFAULT_PROFILE_PATH = BACKEND_DIR / "data" / "profile.md"
 DEFAULT_VOICE_MODEL_PATH = BACKEND_DIR / "models" / "kokoro-v1.0.onnx"
 DEFAULT_VOICES_PATH = BACKEND_DIR / "models" / "voices-v1.0.bin"
 WHISPER_MODELS_DIR = BACKEND_DIR / "models"
@@ -100,6 +101,8 @@ class Settings(BaseModel):
     memory_enabled: bool = True
     memory_path: Path = DEFAULT_MEMORY_PATH
     memory_review_after_s: float = 120.0
+    # Who you are, in your own words (memory/profile.py). Used whenever the file exists.
+    profile_path: Path = DEFAULT_PROFILE_PATH
 
     # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
     # af_bella, af_nicole, af_sky, bf_emma, ...) or a mix such as "af_nicole:70,af_sky:30".
