@@ -37,6 +37,7 @@ export function MemoryPanel({ companion, memories }: MemoryPanelProps) {
   const facts = data?.memories.filter((m) => m.kind === 'fact') ?? [];
   const conversations = data?.memories.filter((m) => m.kind === 'conversation') ?? [];
   const empty = data !== null && data.memories.length === 0;
+  const profile = data?.profile ?? null;
 
   return (
     <Paper elevation={3} sx={{ p: 2 }}>
@@ -67,6 +68,8 @@ export function MemoryPanel({ companion, memories }: MemoryPanelProps) {
         </Alert>
       )}
 
+      {profile && <ProfileView profile={profile} />}
+
       {loading && data === null ? (
         <Stack direction="row" spacing={1} alignItems="center">
           <CircularProgress size={16} />
@@ -80,8 +83,8 @@ export function MemoryPanel({ companion, memories }: MemoryPanelProps) {
         </Typography>
       ) : empty ? (
         <Typography variant="body2" color="text.secondary">
-          Nothing yet. She picks things up as you talk, or say "remember that..." and she keeps it. It
-          all stays on this Mac.
+          {profile ? 'Nothing else yet.' : 'Nothing yet.'} She picks things up as you talk, or say "remember
+          that..." and she keeps it. It all stays on this Mac.
         </Typography>
       ) : (
         <Box sx={{ maxHeight: 260, overflowY: 'auto' }}>
@@ -114,6 +117,38 @@ export function MemoryPanel({ companion, memories }: MemoryPanelProps) {
         </DialogActions>
       </Dialog>
     </Paper>
+  );
+}
+
+/** Who you are, in your own words: she has it in mind in every reply. Edited as a file, not here. */
+function ProfileView({ profile }: { profile: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Box mb={1}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Typography variant="caption" color="text.secondary" component="h3" sx={{ fontWeight: 600 }}>
+          Who you are
+        </Typography>
+        <Button size="small" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+      </Stack>
+      {open ? (
+        <Typography
+          variant="body2"
+          sx={{ whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto', bgcolor: 'action.hover', borderRadius: 1, p: 1 }}
+        >
+          {profile}
+        </Typography>
+      ) : (
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {profile.split(/\s+/).slice(0, 12).join(' ')}...
+        </Typography>
+      )}
+      <Typography variant="caption" color="text.secondary" display="block">
+        From backend/data/profile.md. Edit that file to change it; she uses it from her next reply.
+      </Typography>
+    </Box>
   );
 }
 

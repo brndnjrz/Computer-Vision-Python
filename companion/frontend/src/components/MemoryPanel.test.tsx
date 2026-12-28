@@ -83,3 +83,20 @@ describe('MemoryPanel', () => {
     expect(memories.refresh).toHaveBeenCalled();
   });
 });
+
+describe('MemoryPanel profile', () => {
+  it('shows who you are, in full on request, and where to edit it', async () => {
+    panel({ data: { enabled: true, memories: [], profile: 'Their name is Sam. They live in Ohio and like candid feedback.' } });
+    expect(screen.getByText('Who you are')).toBeInTheDocument();
+    expect(screen.getByText(/backend\/data\/profile.md/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing else yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByText('Their name is Sam. They live in Ohio and like candid feedback.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows no profile section without one', () => {
+    panel();
+    expect(screen.queryByText('Who you are')).not.toBeInTheDocument();
+  });
+});

@@ -170,6 +170,8 @@ She remembers what happened and what matters to you.
       - Each reply gets only the few memories that fit, plus last time's summary at the start.
 - [x] You can see what she remembers and make her forget any of it (the Memory panel,
       `/api/memories`).
+- [x] A profile in your own words (`backend/data/profile.md`, private), always in her mind, so she
+      knows who you are and how you like to be talked to from the first hello.
 - [x] Checked with `qwen3.5:4b`: from a test conversation it kept the job, the boss's name, the exam
       and the love of rainy days, left out what NOVA herself suggested, and the next day opened with
       "did your bakery shift go smoothly yesterday?"

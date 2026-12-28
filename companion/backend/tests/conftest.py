@@ -53,3 +53,4 @@ def no_memory_on_disk(monkeypatch: pytest.MonkeyPatch) -> None:
     import main
 
     monkeypatch.setattr(main, "sqlite_memory", lambda settings: None)
+    monkeypatch.setattr(main, "local_profile", lambda settings: None)

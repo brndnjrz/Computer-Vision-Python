@@ -267,7 +267,7 @@ def test_memories_api_lists_and_forgets() -> None:
 
 def test_memories_api_when_memory_is_off() -> None:
     with client(FakeBrain(chunks=["ok"]), None) as app:
-        assert app.get("/api/memories").json() == {"enabled": False, "memories": []}
+        assert app.get("/api/memories").json() == {"enabled": False, "memories": [], "profile": None}
         assert app.delete("/api/memories/1").status_code == 404
         assert app.delete("/api/memories").json() == {"deleted": 0}
 

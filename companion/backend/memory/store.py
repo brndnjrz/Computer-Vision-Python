@@ -62,6 +62,8 @@ class MemoriesResponse(BaseModel):
 
     enabled: bool
     memories: list[Memory]
+    # Your profile (backend/data/profile.md) as she reads it, if there is one.
+    profile: str | None = None
 
 
 class ForgetResponse(BaseModel):
