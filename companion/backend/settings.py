@@ -13,6 +13,7 @@ DEFAULT_MODEL_PATH = BACKEND_DIR / "models" / "gesture_recognizer.task"
 DEFAULT_FACE_MODEL_PATH = BACKEND_DIR / "models" / "face_landmarker.task"
 DEFAULT_POSE_MODEL_PATH = BACKEND_DIR / "models" / "pose_landmarker_lite.task"
 DEFAULT_OBJECT_MODEL_PATH = BACKEND_DIR / "models" / "efficientdet_lite0.tflite"
+DEFAULT_MEMORY_PATH = BACKEND_DIR / "data" / "memory.sqlite3"
 DEFAULT_VOICE_MODEL_PATH = BACKEND_DIR / "models" / "kokoro-v1.0.onnx"
 DEFAULT_VOICES_PATH = BACKEND_DIR / "models" / "voices-v1.0.bin"
 WHISPER_MODELS_DIR = BACKEND_DIR / "models"
@@ -92,6 +93,13 @@ class Settings(BaseModel):
     proactive_speech: bool = True
     greet_after_away_s: float = 600.0
     greet_min_gap_s: float = 1800.0
+    # Her long-term memory (Phase 7): facts about you and summaries of past conversations, in one
+    # SQLite file. MEMORY_ENABLED=false: she forgets everything when the app closes, as before.
+    # She reviews a conversation for things worth keeping once it has been quiet MEMORY_REVIEW_AFTER_S,
+    # and when you close the app.
+    memory_enabled: bool = True
+    memory_path: Path = DEFAULT_MEMORY_PATH
+    memory_review_after_s: float = 120.0
 
     # Her voice (Phase 3b): Kokoro text-to-speech. TTS_VOICE is one built-in voice (af_heart,
     # af_bella, af_nicole, af_sky, bf_emma, ...) or a mix such as "af_nicole:70,af_sky:30".

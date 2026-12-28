@@ -18,7 +18,8 @@ Tone = Literal["unsure", "solved"]
 
 _RECALLING = re.compile(
     r"\b(remember|recall|earlier|before|last time|yesterday|did i (tell|say|mention)|what did i|"
-    r"you said|i told you|my name|what was)\b",
+    r"you said|i told you|my name|what was|did i just|have i just|just now|"
+    r"(a|one) (minute|moment|second) ago|(few|couple of) minutes ago|what did i (just )?(show|hold|do))\b",
     re.IGNORECASE,
 )
 _ANALYZING = re.compile(

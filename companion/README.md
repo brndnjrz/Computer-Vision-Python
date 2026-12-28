@@ -33,6 +33,9 @@ This folder holds the app, built in phases (see [ROADMAP.md](ROADMAP.md)):
 - **Visual intelligence (Phase 6):** she knows the everyday objects in view and which one you hold
   or point at. Ask "what am I holding?" or "read this" and she takes a close look through the
   camera, reads labels and writing, and looks at the thing she is talking about.
+- **Memory (Phase 7):** she remembers you from one day to the next: your name, the people in your
+  life, your plans, and what you talked about last time. Say "remember that..." and she keeps it.
+  The Memory panel shows everything she remembers, and you can make her forget any of it.
 
 ## How it fits together
 
@@ -72,6 +75,10 @@ layers every frame.
   `looking.py` decides when a message needs a close look (one camera frame sent to the model) and
   which object it is about.
   Replies stream to the browser over the WebSocket at `/ws/chat`.
+- **backend/memory/**: her long-term memory, in one SQLite file (`backend/data/memory.sqlite3`).
+  `store.py` is the notebook, `asked.py` handles "remember that...", `review.py` is her own review
+  of a conversation (facts and a one-line summary), `keeper.py` decides when that runs, and
+  `recall.py` picks the few memories that go with each reply. Listed and deleted at `/api/memories`.
 - **backend/voice/**: speech. `stt.py` turns your recording into text with faster-whisper.
   `tts.py` turns each sentence of hers into a WAV with Kokoro, while the rest of the reply is
   still being written, and `visemes.py` works out which vowel her mouth should form at each moment.
@@ -81,6 +88,7 @@ layers every frame.
   `src/components/ChatPanel.tsx` are the chat. `src/voice/` records push-to-talk, listens for speech
   in hands-free mode, plays her voice in order and keeps each sentence's face in step with its audio.
   `src/attention/` is the attention engine: everything she notices goes through it first.
+  `src/components/MemoryPanel.tsx` shows what she remembers; `src/api/memories.ts` talks to `/api/memories`.
 
 ## One-time setup
 
@@ -238,9 +246,46 @@ models (hearing you, the model's first sentence, her voice). On an M2 (16 GB), t
 about 1.8 s with `llama3.2` and 3.1 s with `qwen3.5:4b`, plus the 0.8 s of quiet hands-free waits
 for. Compare any model with `--model`, e.g. `.venv/bin/python scripts/measure_latency.py --model qwen3.5:4b`.
 
-**Her memory:** the last 12 messages go to the model word for word. Older ones are folded into
-short notes (written by the model itself, between replies), so she remembers your name, plans and
-what you talked about for the whole conversation. The notes last until you reload the page.
+**Within one conversation:** the last 12 messages go to the model word for word. Older ones are
+folded into short notes (written by the model itself, between replies), so she keeps track of a long
+conversation. Remembering you across days is the next section.
+
+## Her memory
+
+She remembers you from one conversation, and one day, to the next. Everything is kept in one file
+on your Mac, `backend/data/memory.sqlite3`, which git ignores. Camera pictures are never kept, only
+words.
+
+- **Ask her to remember.** Start a message with "remember that..." (or "don't forget...", "keep in
+  mind..."), typed or spoken: "remember that my sister's name is Ana". It is saved at once, worded
+  about you ("Their sister's name is Ana."), and marked **You asked**. Saying it again updates it.
+  Questions like "do you remember my name?" are just questions.
+- **She notices things herself.** When the conversation has been quiet for 2 minutes, and when you
+  close the app, she reads back what was said and writes down facts worth keeping: names, people and
+  pets, plans with dates, work, likes. She only writes down what *you* said. As a check, a fact is
+  thrown out unless most of its meaningful words are your own, which catches most of what a small
+  model invents. A fact that changes ("I moved to Austin") replaces the old one. She also writes a
+  one-line summary of each conversation.
+- **She uses it.** With each message she gets the few memories that fit (the ones your message is
+  about, your name, the ones you asked her to keep, recent ones), not the whole list. At the start
+  of a conversation she also gets the summary of the last one, so she may ask how the exam went.
+- **Dates are pinned down.** "My exam is on Thursday" is saved as "...on Thursday, December 31",
+  and "tomorrow", "this weekend" or "next week" become real dates too (worked out in code, not by the
+  model). Once a date has passed she is told so, and asks how it went instead of wishing you luck.
+  "Every Thursday" and "on Mondays" are habits and stay as they are.
+- **The last half hour.** Ask "did I just wave?" or "what did I show you a minute ago?" and she gets
+  a short timeline of the last 30 minutes: arrivals, gestures, smiles and nods, things you picked up
+  and what you showed her up close. This part is never saved.
+- **The Memory panel** in the sidebar lists everything she remembers, under **About you** and
+  **Past conversations**, with dates. The x next to an entry makes her forget it; **Forget
+  everything** wipes it all (after asking).
+
+Settings: `MEMORY_ENABLED=false` turns long-term memory off (she forgets everything when the app
+closes, as before Phase 7). `MEMORY_REVIEW_AFTER_S` (default 120) is how long the conversation must
+be quiet before she reviews it. `MEMORY_PATH` moves the file.
+
+With `qwen3.5:4b` a review takes about 4 to 5 seconds and runs in the background, so it never slows
+a reply. If you talk while it runs, it stops and tries again at the next quiet spell.
 
 ## Viewing her
 

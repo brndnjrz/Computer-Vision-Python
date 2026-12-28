@@ -36,6 +36,16 @@ SITTING_BACK = 0.83
 # Besides what they hold or point at, at most this many other objects are mentioned.
 MAX_OTHER_OBJECTS = 3
 
+# Short-term memory (Phase 7): what happened in the last half hour, in plain words, kept in RAM only.
+# It goes to the chat model when you ask about the recent past ("did I just wave?").
+TIMELINE_S = 1800.0
+MAX_TIMELINE = 200
+MAX_TOLD_MOMENTS = 12
+SAME_MOMENT_S = 20.0  # the same thing again this soon is one moment, not two
+MAX_SAID_CHARS = 140
+# Too frequent to be worth remembering.
+NOT_MOMENTS = frozenset({"looked_away", "looked_back"})
+
 GESTURE_DONE: dict[GestureName, str] = {
     "wave": "waved at you",
     "thumbs_up": "gave you a thumbs up",
@@ -109,6 +119,13 @@ class SceneResponse(BaseModel):
 
 
 @dataclass
+class _Moment:
+    at: float
+    text: str
+    times: int = 1
+
+
+@dataclass
 class _Event:
     at: float
     kind: Literal["gesture", "cue"]
@@ -127,6 +144,8 @@ class SceneState:
         self._since: float | None = None  # when presence last changed
         self._looking_away_since: float | None = None
         self.activity: Activity = "idle"
+        self._timeline: deque[_Moment] = deque(maxlen=MAX_TIMELINE)
+        self._held: set[int] = set()
 
     def observe(self, update: VisionUpdate) -> None:
         now = self._clock()
@@ -137,6 +156,16 @@ class SceneState:
         for cue in update.cues:
             confidence = min(1.0, max(0.0, cue.value)) if cue.name in STRENGTH_CUES else 1.0
             self._events.append(_Event(now, "cue", cue.name, round(confidence, 2)))
+        for event in update.events:
+            self._moment(now, GESTURE_DONE[event.name])
+        for cue in update.cues:
+            if cue.name not in NOT_MOMENTS:
+                self._moment(now, CUE_DONE[cue.name])
+        held = {o.id for o in update.objects if o.held_by is not None}
+        for obj in update.objects:
+            if obj.id in held and obj.id not in self._held:
+                self._moment(now, f"picked up {_article(obj.label)}")
+        self._held = held
 
         tracking = update.perception.face == "ready" or update.perception.body == "ready"
         if not tracking or update.status.state != "running":
@@ -156,6 +185,43 @@ class SceneState:
 
     def set_activity(self, activity: Activity) -> None:
         self.activity = activity
+
+    def remember(self, text: str) -> None:
+        """Add something to the last half hour ("showed you a cup up close, and you said: ...")."""
+        self._moment(self._clock(), text)
+
+    def showed(self, label: str | None, said: str | None) -> None:
+        """You showed her something up close and she answered."""
+        thing = _article(label) if label else "something"
+        if said and len(said) > MAX_SAID_CHARS:
+            said = said[:MAX_SAID_CHARS].rsplit(" ", 1)[0] + "..."
+        self.remember(f'showed you {thing} up close, and you said: "{said}"' if said else f"showed you {thing} up close")
+
+    def recent_past(self) -> str | None:
+        """What happened in the last half hour, oldest first, for a question about it. None if nothing."""
+        now = self._clock()
+        self._forget_old(now)
+        moments = list(self._timeline)[-MAX_TOLD_MOMENTS:]
+        if not moments:
+            return None
+        told = []
+        for m in moments:
+            times = f" ({m.times} times)" if m.times > 1 else ""
+            told.append(f"{_duration(now - m.at).replace('about ', '')} ago they {m.text}{times}")
+        return f"In the last half hour, oldest first: {'; '.join(told)}."
+
+    def _moment(self, now: float, text: str) -> None:
+        self._forget_old(now)
+        last = self._timeline[-1] if self._timeline else None
+        if last is not None and last.text == text and now - last.at <= SAME_MOMENT_S:
+            last.times += 1
+            last.at = now
+            return
+        self._timeline.append(_Moment(now, text))
+
+    def _forget_old(self, now: float) -> None:
+        while self._timeline and now - self._timeline[0].at > TIMELINE_S:
+            self._timeline.popleft()
 
     def snapshot(self) -> Scene:
         now = self._clock()

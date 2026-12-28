@@ -6,11 +6,13 @@ import { attentionNow, useAttention } from './attention/useAttention';
 import { EMPHASIS_LEAD_S } from './character/Animator';
 import type { CharacterStage } from './character/CharacterStage';
 import { useChatSocket } from './chat/useChatSocket';
+import { useMemories } from './memory/useMemories';
 import type { ModelInfo } from './character/expressions';
 import { CharacterView } from './components/CharacterView';
 import { ChatPanel } from './components/ChatPanel';
 import { ExpressionPanel } from './components/ExpressionPanel';
 import { GestureLegend } from './components/GestureLegend';
+import { MemoryPanel } from './components/MemoryPanel';
 import { VisionPanel } from './components/VisionPanel';
 import { theme } from './theme';
 import { MicRecorder, type Recording } from './voice/MicRecorder';
@@ -118,6 +120,7 @@ export function App() {
     },
   });
   const voiceReady = chat.chat.voice?.state === 'ready';
+  const memories = useMemories();
   const { send, sendRecording, interrupt, greet } = chat;
 
   const attention = useAttention(
@@ -270,6 +273,7 @@ export function App() {
               onMirrorChange={setMirrorOn}
               attention={attention.status}
             />
+            <MemoryPanel companion={chat.chat.companion} memories={memories} />
             <ExpressionPanel info={modelInfo} onPreview={handlePreview} />
             <GestureLegend />
           </Stack>
